@@ -133,7 +133,13 @@ python -m pip install --upgrade pip
 pip install -e ".[dev]"
 ```
 
-For the exact verified Windows / Python 3.14.4 package snapshot, see [requirements-lock.txt](requirements-lock.txt). Package metadata targets Python `>=3.10`; locally only **Python 3.14.4 on Windows 11** was executed (Linux/macOS and Python `3.10–3.13` are configured in CI or unexecuted locally).
+```powershell
+# Optional Streamlit interactive research demonstration
+pip install -e ".[dev,demo]"
+streamlit run app.py
+```
+
+For the exact verified Windows / Python 3.14.4 package snapshot (core + dev; install `demo` extra separately with `pip install -e ".[demo]"`), see [requirements-lock.txt](requirements-lock.txt). Package metadata targets Python `>=3.10`; locally only **Python 3.14.4 on Windows 11** was executed (Linux/macOS and Python `3.10–3.13` are configured in CI or unexecuted locally).
 
 ### Run the Full Pipeline & Phase 6 Ablations
 ```powershell
@@ -141,6 +147,13 @@ bearing-fd run-all                                         # Download (cached), 
 bearing-fd --config configs/baseline_v1.yaml evaluate      # Reproduce preserved v1 baseline
 python scripts/run_phase6_ablation.py --workers 6          # Run Phase 6 A-F ablations -> reports/phase6/
 ```
+
+### Launch the Lightweight Streamlit Demonstration App
+```powershell
+pip install -e ".[demo]"    # Keeps core CLI/research dependencies lightweight
+streamlit run app.py
+```
+The app reuses the verified preprocessing, feature extraction, checksum-checked model loading, and prediction modules directly. It supports bundled CWRU examples (when downloaded), `.mat`/`.csv`/`.npy` uploads (max 25 MB; model/pickle uploads prohibited; no auto-training), conditional RPM/geometry inputs for physics models, raw/processed waveforms, FFT & Hilbert envelope spectra, feature summaries, downloadable JSON/Markdown prediction reports, and committed benchmark comparisons. *It is an experimental bearing fault classification demonstration, NOT an industrial safety monitoring system.*
 
 ### Example Predictions (Verified CLI Outputs)
 ```powershell
@@ -179,10 +192,11 @@ See [docs/reproducibility.md](docs/reproducibility.md) for clean-checkout instru
 
 ```text
 bearing-fault-detection/
+├── app.py                  # Optional lightweight Streamlit research demo (pip install -e ".[demo]")
 ├── configs/                # baseline_v1.yaml, default.yaml, phase6_ablation.yaml
-├── src/bearing_fault_detection/  # 22 modular Python source files
+├── src/bearing_fault_detection/  # 23 modular Python source files (incl. demo_service.py)
 ├── scripts/                # run_pipeline.py, run_phase6_ablation.py, complete_phase6_outputs.py
-├── tests/                  # 17 test modules (99 tests: unit, math, leakage, audit, E2E, real-data)
+├── tests/                  # 18 test modules (unit, math, leakage, audit, demo/AppTest, real-data)
 ├── data/manifests/         # Committed SHA-256, validation, and split-audit manifests (raw .mat ignored)
 ├── baselines/v1_baseline/  # Immutable snapshot of v1 config, reports, figures, manifests, checksums
 ├── reports/                # v1 reports/figures + reports/phase6/ ablation CSV/JSON/figures

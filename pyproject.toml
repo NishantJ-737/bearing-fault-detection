@@ -28,6 +28,9 @@ dev = [
     "mypy>=1.10,<2.0",
     "types-PyYAML>=6.0,<7.0",
 ]
+demo = [
+    "streamlit>=1.35,<2.0",
+]
 
 [project.scripts]
 bearing-fd = "bearing_fault_detection.cli:main"
