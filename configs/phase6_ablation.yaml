@@ -1,0 +1,56 @@
+project:
+  name: "bearing-fault-detection-phase6"
+  random_seed: 42
+
+paths:
+  raw_data_dir: "data/raw"
+  fe_data_dir: "data/raw_fe"
+  manifests_dir: "data/manifests"
+  processed_dir: "data/processed"
+  artifacts_dir: "artifacts/phase6"
+  reports_dir: "reports/phase6"
+
+base_config: "configs/default.yaml"
+
+envelope:
+  filter_order: 4
+  nperseg_sk: 128
+  max_freq_hz: 5000.0
+  fixed_resonance_band_hz: [1500.0, 4500.0]
+  candidate_bands_hz:
+    - [500.0, 1500.0]
+    - [1500.0, 2500.0]
+    - [2500.0, 3500.0]
+    - [3500.0, 4500.0]
+    - [1500.0, 4500.0]
+    - [2000.0, 4500.0]
+  low_band_hz: [10.0, 200.0]
+  use_squared_envelope: false
+
+physics:
+  primary_bearing_model: "SKF_6205_2RS_DE"
+  fan_end_bearing_model: "SKF_6203_2RS_FE"
+  slip_fraction: 0.03
+  min_tol_bins: 1.5
+  order_bands:
+    - [0.2, 2.0]
+    - [2.0, 4.2]
+    - [4.2, 5.1]
+    - [5.1, 6.2]
+    - [6.2, 12.0]
+    - [12.0, 40.0]
+
+ablation:
+  feature_sets:
+    - "A_baseline_22"
+    - "B_baseline_plus_envelope"
+    - "C_baseline_plus_physics_freq"
+    - "D_baseline_plus_order_norm"
+    - "E_scale_invariant_robust"
+    - "F_combined_physics_robust"
+  run_fixed_band_control: true
+  run_fan_end_transfer: true
+  run_robustness_suite: true
+  abstention_thresholds: [0.5, 0.6, 0.7, 0.8, 0.9]
+  amplitude_scales: [0.5, 1.0, 2.0, 5.0]
+  rpm_perturbations_pct: [-5.0, -2.0, 0.0, 2.0, 5.0]

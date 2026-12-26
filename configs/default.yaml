@@ -1,0 +1,73 @@
+project:
+  name: "bearing-fault-detection"
+  random_seed: 42
+
+paths:
+  raw_data_dir: "data/raw"
+  manifests_dir: "data/manifests"
+  processed_dir: "data/processed"
+  artifacts_dir: "artifacts"
+  reports_dir: "reports"
+
+dataset:
+  subset: "cwru_12k_de_skf"
+  sensor_channel: "DE"
+  target_sampling_rate_hz: 12000
+  include_off_center_outer_race: false
+  include_ntn_028_transfer: true
+  # Official CWRU normal baseline files (97-100.mat) are 48 kHz (verified against 109.mat);
+  # anti-aliased polyphase resampling runs automatically whenever source_fs != target_fs
+  # and preprocessing.allow_resampling=true.
+  normal_source_sampling_rate_hz: 48000
+  fault_source_sampling_rate_hz: 12000
+  download_timeout_sec: 45
+  download_retries: 3
+
+preprocessing:
+  window_length: 2048
+  overlap: 0.5
+  nan_policy: "reject_window"
+  drop_dc_offset: true
+  allow_resampling: true
+  # Matched 8th-order zero-phase Butterworth low-pass applied identically to ALL recordings
+  # so the 5.4-6.0 kHz transition-band difference between resample_poly (48->12 kHz Normal)
+  # and the native 12 kHz DAT anti-alias filter cannot confound classification.
+  lowpass_cutoff_hz: 5000.0
+
+features:
+  fft_window: "hann"
+  kurtosis_fisher: true
+  kurtosis_bias: true
+  include_mean: false
+  frequency_bands_hz:
+    - [0, 500]
+    - [500, 1500]
+    - [1500, 3000]
+    - [3000, 5000]
+
+splitting:
+  # Protocol A: recording-level split (every .mat file goes strictly to one split)
+  # Hold out motor load 3 HP as final test for Protocol A so test recordings are
+  # completely unseen in both file identity and operating load.
+  protocol_a_test_loads: [3]
+  # Number of splits for group-aware CV inside training recordings
+  cv_folds: 3
+  # Protocol B: Leave-One-Fault-Size-Out across SKF fault diameters [0.007, 0.014, 0.021].
+  # Rotate all 4 Normal loads [0, 1, 2, 3] (3 x 4 = 12 folds) so Normal generalization is
+  # never unintentionally evaluated only on the easiest loaded Normal_3 recording.
+  protocol_b_fault_sizes: [0.007, 0.014, 0.021]
+  protocol_b_normal_test_loads: [0, 1, 2, 3]
+  protocol_b_rotate_normal_loads: true
+  # Protocol C: Naive random window split (strictly for leakage-inflation demonstration only!)
+  protocol_c_test_size: 0.25
+
+models:
+  classes: ["Normal", "InnerRace", "Ball", "OuterRace"]
+  rf_param_grid:
+    n_estimators: [100, 200]
+    max_depth: [null, 10, 20]
+    min_samples_leaf: [1, 2]
+  svm_param_grid:
+    C: [0.5, 1.0, 10.0, 50.0]
+    gamma: ["scale", "auto"]
+    kernel: ["rbf"]

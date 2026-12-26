@@ -1,0 +1,24 @@
+{
+  "checkpoint_name": "v1_baseline",
+  "created_at_utc": "2026-12-26T10:30:41.174348+00:00",
+  "source_sha256": {
+    "src/bearing_fault_detection/__init__.py": "a50ed1c1aa5ccde1942029263c860f27a11c7ca0dacaa9f106060e023e5ddeff",
+    "src/bearing_fault_detection/acquisition.py": "0362f565e0a3602ed67544addaf043b3deb915cb05f3b67d4363347bd47f4a9f",
+    "src/bearing_fault_detection/cli.py": "0c9846c77c0e040f4713d3a58159654a7b5e8a5681ff98074d2f82b7fccb074e",
+    "src/bearing_fault_detection/config.py": "513d69e6b840372f10a7cec42c807558f04e9fb2ac38271ed9d55a24963ebc74",
+    "src/bearing_fault_detection/cwru_catalog.py": "2a3eeb363756b5d0baeb95c3f8e8c0f8a898bfd7991821b979bfebad0e71a661",
+    "src/bearing_fault_detection/data_loader.py": "1701fc4dd45a54d00290afefdbc41a861afd176c04ebc3e9083ee9db7231c5f0",
+    "src/bearing_fault_detection/evaluation.py": "2e04c4956611119a59545ff9f271fe5070a5d37c3cb0351b9b7291e11fee772f",
+    "src/bearing_fault_detection/features.py": "599c26b57c18244b67a794f529a73e8f21b9e501be7c8959d23562b32efbf3a8",
+    "src/bearing_fault_detection/logging_utils.py": "93141825e17c6f01840692879dbdbae1bf13c5ee5b2361338d8148c3efe8b6cd",
+    "src/bearing_fault_detection/models.py": "864ac0b0d5a7db38c41d0eac6a25424e4ccb4ece7fe95c93f3368b24d99b8e01",
+    "src/bearing_fault_detection/persistence.py": "b0d8967d29819ff283e35b6bba760ba9ca88524061ef66bbe787742a8ddb8a7d",
+    "src/bearing_fault_detection/predict.py": "09612772b6404197fff7fe32a417cf7bd36106a124185a274388db294afe2ce9",
+    "src/bearing_fault_detection/preprocessing.py": "b3e19d6ac79c0037b87d22f4b5b441ebfa093435c061aeffde5624ee0975af65",
+    "src/bearing_fault_detection/reporting.py": "562806867c00bf83fe420a410ddf3569e36888912e434d07915dea40f31d4f4d",
+    "src/bearing_fault_detection/splitting.py": "f1ef09a5232f45f202d4c21333c2ccaf992f81585e7d18c17b3eeaf0e8cb8960",
+    "src/bearing_fault_detection/validation.py": "f70ec148725a10b50c31a152fb2b5e22efc5908c018da3b22b5aca1702240fbd",
+    "src/bearing_fault_detection/visualization.py": "2adcf50c157d2c6b14c9c562f27363d60570a1d1b0c4daf59cd6ffaab0f5bcff"
+  },
+  "config_sha256": "b27facfdb2d63a0bdadc34510f102f3b144c0c2fa6fe9b9eb5dbc897e137cb1e"
+}

@@ -1,0 +1,177 @@
+{
+  "generated_at_utc": "2026-12-25T10:56:12.967698+00:00",
+  "catalog_count": 64,
+  "included_count": 40,
+  "excluded_count": 24,
+  "class_recording_counts": {
+    "Ball": 12,
+    "InnerRace": 12,
+    "Normal": 4,
+    "OuterRace": 12
+  },
+  "missing_classes": [],
+  "recording_imbalance_ratio": 3.0,
+  "exclusion_categories": {
+    "non_primary_subset": 24
+  },
+  "warning_count": 11,
+  "warnings": [
+    "Normal_1 (98.mat) lacks RPM key in .mat; using catalog approx 1772 RPM.",
+    "Normal_2 (99.mat) lacks RPM key in .mat; using catalog approx 1750 RPM.",
+    "IR028_0 (3001.mat) lacks RPM key in .mat; using catalog approx 1797 RPM.",
+    "IR028_1 (3002.mat) lacks RPM key in .mat; using catalog approx 1772 RPM.",
+    "IR028_2 (3003.mat) lacks RPM key in .mat; using catalog approx 1750 RPM.",
+    "IR028_3 (3004.mat) lacks RPM key in .mat; using catalog approx 1730 RPM.",
+    "B028_0 (3005.mat) lacks RPM key in .mat; using catalog approx 1797 RPM.",
+    "B028_1 (3006.mat) lacks RPM key in .mat; using catalog approx 1772 RPM.",
+    "B028_2 (3007.mat) lacks RPM key in .mat; using catalog approx 1750 RPM.",
+    "B028_3 (3008.mat) lacks RPM key in .mat; using catalog approx 1730 RPM.",
+    "Recording-level class imbalance detected ({'Normal': 4, 'InnerRace': 12, 'Ball': 12, 'OuterRace': 12}, ratio 3.0:1)."
+  ],
+  "exclusions": [
+    {
+      "recording_id": "OR007@3_0",
+      "filename": "144.mat",
+      "reason": "Off-center @3:00; unavailable for 0.014\".",
+      "category": "non_primary_subset"
+    },
+    {
+      "recording_id": "OR007@3_1",
+      "filename": "145.mat",
+      "reason": "Off-center @3:00; unavailable for 0.014\".",
+      "category": "non_primary_subset"
+    },
+    {
+      "recording_id": "OR007@3_2",
+      "filename": "146.mat",
+      "reason": "Off-center @3:00; unavailable for 0.014\".",
+      "category": "non_primary_subset"
+    },
+    {
+      "recording_id": "OR007@3_3",
+      "filename": "147.mat",
+      "reason": "Off-center @3:00; unavailable for 0.014\".",
+      "category": "non_primary_subset"
+    },
+    {
+      "recording_id": "OR007@12_0",
+      "filename": "156.mat",
+      "reason": "Off-center @12:00 (157.mat absent on CWRU table); unavailable for 0.014\".",
+      "category": "non_primary_subset"
+    },
+    {
+      "recording_id": "OR007@12_1",
+      "filename": "158.mat",
+      "reason": "Off-center @12:00 (157.mat absent on CWRU table); unavailable for 0.014\".",
+      "category": "non_primary_subset"
+    },
+    {
+      "recording_id": "OR007@12_2",
+      "filename": "159.mat",
+      "reason": "Off-center @12:00 (157.mat absent on CWRU table); unavailable for 0.014\".",
+      "category": "non_primary_subset"
+    },
+    {
+      "recording_id": "OR007@12_3",
+      "filename": "160.mat",
+      "reason": "Off-center @12:00 (157.mat absent on CWRU table); unavailable for 0.014\".",
+      "category": "non_primary_subset"
+    },
+    {
+      "recording_id": "OR021@3_0",
+      "filename": "246.mat",
+      "reason": "Off-center @3:00; unavailable for 0.014\".",
+      "category": "non_primary_subset"
+    },
+    {
+      "recording_id": "OR021@3_1",
+      "filename": "247.mat",
+      "reason": "Off-center @3:00; unavailable for 0.014\".",
+      "category": "non_primary_subset"
+    },
+    {
+      "recording_id": "OR021@3_2",
+      "filename": "248.mat",
+      "reason": "Off-center @3:00; unavailable for 0.014\".",
+      "category": "non_primary_subset"
+    },
+    {
+      "recording_id": "OR021@3_3",
+      "filename": "249.mat",
+      "reason": "Off-center @3:00; unavailable for 0.014\".",
+      "category": "non_primary_subset"
+    },
+    {
+      "recording_id": "OR021@12_0",
+      "filename": "258.mat",
+      "reason": "Off-center @12:00; unavailable for 0.014\".",
+      "category": "non_primary_subset"
+    },
+    {
+      "recording_id": "OR021@12_1",
+      "filename": "259.mat",
+      "reason": "Off-center @12:00; unavailable for 0.014\".",
+      "category": "non_primary_subset"
+    },
+    {
+      "recording_id": "OR021@12_2",
+      "filename": "260.mat",
+      "reason": "Off-center @12:00; unavailable for 0.014\".",
+      "category": "non_primary_subset"
+    },
+    {
+      "recording_id": "OR021@12_3",
+      "filename": "261.mat",
+      "reason": "Off-center @12:00; unavailable for 0.014\".",
+      "category": "non_primary_subset"
+    },
+    {
+      "recording_id": "IR028_0",
+      "filename": "3001.mat",
+      "reason": "NTN equivalent bearing (depth 0.050\"), excluded from primary SKF splits.",
+      "category": "non_primary_subset"
+    },
+    {
+      "recording_id": "IR028_1",
+      "filename": "3002.mat",
+      "reason": "NTN equivalent bearing (depth 0.050\"), excluded from primary SKF splits.",
+      "category": "non_primary_subset"
+    },
+    {
+      "recording_id": "IR028_2",
+      "filename": "3003.mat",
+      "reason": "NTN equivalent bearing (depth 0.050\"), excluded from primary SKF splits.",
+      "category": "non_primary_subset"
+    },
+    {
+      "recording_id": "IR028_3",
+      "filename": "3004.mat",
+      "reason": "NTN equivalent bearing (depth 0.050\"), excluded from primary SKF splits.",
+      "category": "non_primary_subset"
+    },
+    {
+      "recording_id": "B028_0",
+      "filename": "3005.mat",
+      "reason": "NTN equivalent bearing (depth 0.050\"), excluded from primary SKF splits.",
+      "category": "non_primary_subset"
+    },
+    {
+      "recording_id": "B028_1",
+      "filename": "3006.mat",
+      "reason": "NTN equivalent bearing (depth 0.050\"), excluded from primary SKF splits.",
+      "category": "non_primary_subset"
+    },
+    {
+      "recording_id": "B028_2",
+      "filename": "3007.mat",
+      "reason": "NTN equivalent bearing (depth 0.050\"), excluded from primary SKF splits.",
+      "category": "non_primary_subset"
+    },
+    {
+      "recording_id": "B028_3",
+      "filename": "3008.mat",
+      "reason": "NTN equivalent bearing (depth 0.050\"), excluded from primary SKF splits.",
+      "category": "non_primary_subset"
+    }
+  ]
+}

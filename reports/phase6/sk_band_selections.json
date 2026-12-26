@@ -1,0 +1,258 @@
+{
+  "protocol_a_test_load_3hp": {
+    "selected_band_hz": [
+      3500.0,
+      4500.0
+    ],
+    "band_scores": {
+      "500_1500_hz": 2.086224,
+      "1500_2500_hz": 2.141863,
+      "2500_3500_hz": 2.860605,
+      "3500_4500_hz": 6.264599,
+      "1500_4500_hz": 3.755689,
+      "2000_4500_hz": 4.098492
+    },
+    "n_training_windows": 3465,
+    "n_training_recordings": 30
+  },
+  "protocol_a_test_load_0hp": {
+    "selected_band_hz": [
+      3500.0,
+      4500.0
+    ],
+    "band_scores": {
+      "500_1500_hz": 1.869525,
+      "1500_2500_hz": 1.897861,
+      "2500_3500_hz": 2.848351,
+      "3500_4500_hz": 5.816823,
+      "1500_4500_hz": 3.521012,
+      "2000_4500_hz": 3.816135
+    },
+    "n_training_windows": 3527,
+    "n_training_recordings": 30
+  },
+  "protocol_a_test_load_1hp": {
+    "selected_band_hz": [
+      3500.0,
+      4500.0
+    ],
+    "band_scores": {
+      "500_1500_hz": 1.8094,
+      "1500_2500_hz": 1.779867,
+      "2500_3500_hz": 3.092808,
+      "3500_4500_hz": 6.529765,
+      "1500_4500_hz": 3.800813,
+      "2000_4500_hz": 4.246274
+    },
+    "n_training_windows": 3468,
+    "n_training_recordings": 30
+  },
+  "protocol_a_test_load_2hp": {
+    "selected_band_hz": [
+      3500.0,
+      4500.0
+    ],
+    "band_scores": {
+      "500_1500_hz": 2.006154,
+      "1500_2500_hz": 1.916924,
+      "2500_3500_hz": 3.001827,
+      "3500_4500_hz": 6.449874,
+      "1500_4500_hz": 3.789542,
+      "2000_4500_hz": 4.184122
+    },
+    "n_training_windows": 3469,
+    "n_training_recordings": 30
+  },
+  "protocol_b_holdout_007mil_n0": {
+    "selected_band_hz": [
+      3500.0,
+      4500.0
+    ],
+    "band_scores": {
+      "500_1500_hz": 1.615309,
+      "1500_2500_hz": 1.815151,
+      "2500_3500_hz": 3.979968,
+      "3500_4500_hz": 5.978042,
+      "1500_4500_hz": 3.924387,
+      "2000_4500_hz": 4.408043
+    },
+    "n_training_windows": 3173,
+    "n_training_recordings": 27
+  },
+  "protocol_b_holdout_007mil_n1": {
+    "selected_band_hz": [
+      3500.0,
+      4500.0
+    ],
+    "band_scores": {
+      "500_1500_hz": 1.638338,
+      "1500_2500_hz": 1.868835,
+      "2500_3500_hz": 3.92204,
+      "3500_4500_hz": 6.796961,
+      "1500_4500_hz": 4.195945,
+      "2000_4500_hz": 4.726811
+    },
+    "n_training_windows": 3114,
+    "n_training_recordings": 27
+  },
+  "protocol_b_holdout_007mil_n2": {
+    "selected_band_hz": [
+      3500.0,
+      4500.0
+    ],
+    "band_scores": {
+      "500_1500_hz": 1.651907,
+      "1500_2500_hz": 1.884534,
+      "2500_3500_hz": 3.932302,
+      "3500_4500_hz": 6.833041,
+      "1500_4500_hz": 4.216626,
+      "2000_4500_hz": 4.747509
+    },
+    "n_training_windows": 3114,
+    "n_training_recordings": 27
+  },
+  "protocol_b_holdout_007mil_n3": {
+    "selected_band_hz": [
+      3500.0,
+      4500.0
+    ],
+    "band_scores": {
+      "500_1500_hz": 1.635038,
+      "1500_2500_hz": 1.861516,
+      "2500_3500_hz": 3.939227,
+      "3500_4500_hz": 6.72073,
+      "1500_4500_hz": 4.173824,
+      "2000_4500_hz": 4.705655
+    },
+    "n_training_windows": 3114,
+    "n_training_recordings": 27
+  },
+  "protocol_b_holdout_014mil_n0": {
+    "selected_band_hz": [
+      3500.0,
+      4500.0
+    ],
+    "band_scores": {
+      "500_1500_hz": 2.171874,
+      "1500_2500_hz": 1.576496,
+      "2500_3500_hz": 1.978112,
+      "3500_4500_hz": 5.526181,
+      "1500_4500_hz": 3.02693,
+      "2000_4500_hz": 3.315657
+    },
+    "n_training_windows": 3176,
+    "n_training_recordings": 27
+  },
+  "protocol_b_holdout_014mil_n1": {
+    "selected_band_hz": [
+      3500.0,
+      4500.0
+    ],
+    "band_scores": {
+      "500_1500_hz": 2.233369,
+      "1500_2500_hz": 1.617569,
+      "2500_3500_hz": 1.935617,
+      "3500_4500_hz": 6.640587,
+      "1500_4500_hz": 3.397924,
+      "2000_4500_hz": 3.761476
+    },
+    "n_training_windows": 3117,
+    "n_training_recordings": 27
+  },
+  "protocol_b_holdout_014mil_n2": {
+    "selected_band_hz": [
+      3500.0,
+      4500.0
+    ],
+    "band_scores": {
+      "500_1500_hz": 2.193314,
+      "1500_2500_hz": 1.64385,
+      "2500_3500_hz": 1.941858,
+      "3500_4500_hz": 6.633292,
+      "1500_4500_hz": 3.406333,
+      "2000_4500_hz": 3.762328
+    },
+    "n_training_windows": 3117,
+    "n_training_recordings": 27
+  },
+  "protocol_b_holdout_014mil_n3": {
+    "selected_band_hz": [
+      3500.0,
+      4500.0
+    ],
+    "band_scores": {
+      "500_1500_hz": 2.208598,
+      "1500_2500_hz": 1.650381,
+      "2500_3500_hz": 1.946658,
+      "3500_4500_hz": 6.435383,
+      "1500_4500_hz": 3.344141,
+      "2000_4500_hz": 3.678727
+    },
+    "n_training_windows": 3117,
+    "n_training_recordings": 27
+  },
+  "protocol_b_holdout_021mil_n0": {
+    "selected_band_hz": [
+      3500.0,
+      4500.0
+    ],
+    "band_scores": {
+      "500_1500_hz": 1.661311,
+      "1500_2500_hz": 1.950807,
+      "2500_3500_hz": 2.948479,
+      "3500_4500_hz": 4.438856,
+      "1500_4500_hz": 3.112714,
+      "2000_4500_hz": 3.350938
+    },
+    "n_training_windows": 3172,
+    "n_training_recordings": 27
+  },
+  "protocol_b_holdout_021mil_n1": {
+    "selected_band_hz": [
+      3500.0,
+      4500.0
+    ],
+    "band_scores": {
+      "500_1500_hz": 1.66216,
+      "1500_2500_hz": 1.999326,
+      "2500_3500_hz": 2.90959,
+      "3500_4500_hz": 5.302831,
+      "1500_4500_hz": 3.403915,
+      "2000_4500_hz": 3.695417
+    },
+    "n_training_windows": 3113,
+    "n_training_recordings": 27
+  },
+  "protocol_b_holdout_021mil_n2": {
+    "selected_band_hz": [
+      3500.0,
+      4500.0
+    ],
+    "band_scores": {
+      "500_1500_hz": 1.657406,
+      "1500_2500_hz": 2.037066,
+      "2500_3500_hz": 2.918891,
+      "3500_4500_hz": 5.324321,
+      "1500_4500_hz": 3.426759,
+      "2000_4500_hz": 3.712228
+    },
+    "n_training_windows": 3113,
+    "n_training_recordings": 27
+  },
+  "protocol_b_holdout_021mil_n3": {
+    "selected_band_hz": [
+      3500.0,
+      4500.0
+    ],
+    "band_scores": {
+      "500_1500_hz": 1.700869,
+      "1500_2500_hz": 2.073637,
+      "2500_3500_hz": 2.927047,
+      "3500_4500_hz": 5.194012,
+      "1500_4500_hz": 3.398232,
+      "2000_4500_hz": 3.668333
+    },
+    "n_training_windows": 3113,
+    "n_training_recordings": 27
+  }
+}

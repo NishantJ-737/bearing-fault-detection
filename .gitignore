@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Raw and processed data (reproducible via CLI)
+data/raw/*.mat
+data/raw/*.zip
+data/raw_fe/*.mat
+data/raw_fe/*.zip
+data/processed/*.csv
+data/processed/*.parquet
+
+# Trained model binaries & temp files (reproducible via CLI)
+artifacts/models/*.joblib
+artifacts/models/*.json
+artifacts/phase6/models/*/*.joblib
+artifacts/phase6/models/*/*.json
+*.tmp
+*.log
+scratch/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
