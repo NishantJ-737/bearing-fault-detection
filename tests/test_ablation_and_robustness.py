@@ -209,7 +209,7 @@ def test_baseline_v1_checkpoint_preserved_intact() -> None:
     if not ckpt_path.exists():
         pytest.skip("Baseline checkpoint not present.")
     ckpt = json.loads(ckpt_path.read_text(encoding="utf-8"))
-    cfg_bytes = Path("configs/default.yaml").read_bytes()
+    cfg_bytes = Path("configs/default.yaml").read_bytes().replace(b"\r\n", b"\n")
     assert hashlib.sha256(cfg_bytes).hexdigest() == ckpt["config_sha256"]
     assert Path("baselines/v1_baseline/reports/experiment_summary.json").exists()
     assert Path("baselines/v1_baseline/reports/model_comparison.csv").exists()

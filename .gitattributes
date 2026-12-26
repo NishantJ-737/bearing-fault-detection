@@ -1,0 +1,19 @@
+# Normalize text files to LF so cross-platform SHA-256 checks stay identical
+* text=auto eol=lf
+
+*.py text eol=lf
+*.md text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.toml text eol=lf
+*.json text eol=lf
+*.csv text eol=lf
+*.txt text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
+LICENSE text eol=lf
+
+*.png binary
+*.mat binary
+*.joblib binary
+*.zip binary
