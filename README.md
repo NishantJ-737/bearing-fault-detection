@@ -2,7 +2,8 @@
 
 A reproducible, leakage-audited classical machine learning benchmark for diagnosing rolling-element bearing faults from real **Case Western Reserve University (CWRU)** accelerometer recordings.
 
-**Release version:** `0.2.2` | **Code license:** MIT (raw CWRU data excluded; see [Licensing](#licensing--dataset-notice)) | **Cloud guide:** [docs/deployment.md](docs/deployment.md)
+**Live Demo:** **[bearing-fault-detection-nishant.streamlit.app](https://bearing-fault-detection-nishant.streamlit.app/)** *(Streamlit Community Cloud — fetch real CWRU `.mat` files on demand, inspect synthetic demos, or upload `.mat`/`.csv`/`.npy`)*  
+**Release:** `v0.2.2` | **Code license:** MIT (raw CWRU data excluded; see [Licensing](#licensing--dataset-notice)) | **Cloud guide:** [docs/deployment.md](docs/deployment.md)
 
 ---
 
@@ -151,6 +152,23 @@ python scripts/run_phase6_ablation.py --workers 6          # Run Phase 6 A-F abl
 ```
 
 ### Launch the Lightweight Streamlit Demonstration App (Local or Cloud)
+**Public deployment:** https://bearing-fault-detection-nishant.streamlit.app/
+
+#### Live Deployed Screenshots
+All screenshots below were captured directly from the live public Streamlit Community Cloud app (zero mockups).
+
+**Real CWRU `108.mat` (`IR007_3`) — `Phase 6E RF` Prediction & Hilbert Envelope Spectrum (`BPFI = 155.3 Hz`):**
+
+| Prediction & Diagnostics (Tab 1) | Signal & Hilbert Envelope Analysis (Tab 2) |
+|---|---|
+| ![Live CWRU 108.mat Prediction](docs/screenshots/demo_live_cwru_108_prediction.png) | ![Live CWRU 108.mat Hilbert Envelope](docs/screenshots/demo_live_cwru_108_envelope.png) |
+
+**Real CWRU Benchmarks, Transparent Synthetic Disagreement Explainer & Mobile View (`390×844`):**
+
+| Benchmark Comparison (Tab 3) | Synthetic RBF Collapse Explainer (`max \|z\| = 97.5`) | Mobile Layout (`390×844`) |
+|---|---|---|
+| ![Live Benchmark Comparison](docs/screenshots/demo_live_benchmarks.png) | ![Live Synthetic RBF Collapse Explainer](docs/screenshots/demo_live_synthetic_disagreement.png) | ![Live Mobile Layout](docs/screenshots/demo_live_mobile.png) |
+
 ```powershell
 pip install -r requirements.txt    # Cloud-equivalent install (Python 3.12 recommended; includes -e .)
 # OR for local dev + tests:
@@ -207,7 +225,7 @@ bearing-fault-detection/
 ├── deploy/                 # 5 pinned cloud model bundles (1.19 MB) + model_manifest.json
 ├── .streamlit/             # Streamlit server & upload-limit configuration
 ├── .python-version         # Targets Python 3.12 for Streamlit Community Cloud
-├── docs/                   # Research, audits, deployment, release & docs/learning/ study package
+├── docs/                   # Research, audits, deployment, screenshots & docs/learning/ study package
 ├── .github/workflows/      # ci.yml (ubuntu + windows Python 3.12 + advisory pip-audit)
 ├── CHANGELOG.md
 ├── LICENSE                 # MIT (original source code only; CWRU data excluded)
