@@ -3,12 +3,28 @@
 Delegates ALL loading, preprocessing, feature extraction, schema verification,
 and inference directly to the verified core modules so the UI never diverges
 from the CLI pipeline.
+
+Security model for public deployments:
+- When loading pinned deployment artifacts (require_manifest=True), ONLY model
+  bundles listed in deploy/model_manifest.json are surfaced or deserialized.
+  Both the .joblib file and .meta.json sidecar are verified against SHA-256
+  digests and byte sizes pinned in trusted repository configuration.
+- User-uploaded model/pickle binaries are unconditionally rejected.
+- Uploaded .mat files undergo bounded MAT v5 miCOMPRESSED zlib preflight
+  decompression before scipy.io.loadmat() is called.
+- Uploaded signals are capped in byte size, sample count, and CSV column count,
+  processed inside an isolated TemporaryDirectory, and never retained or logged.
 """
 
 from __future__ import annotations
 
+import ast
+import hashlib
 import json
+import logging
+import struct
 import tempfile
+import zlib
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -17,9 +33,15 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import sklearn
 
 from bearing_fault_detection.cwru_catalog import build_cwru_catalog
-from bearing_fault_detection.data_loader import RawRecording, load_generic_signal_file
+from bearing_fault_detection.data_loader import (
+    DataLoadError,
+    RawRecording,
+    compute_signal_sha256,
+    load_generic_signal_file,
+)
 from bearing_fault_detection.envelope import (
     EnvelopeConfig,
     compute_analytic_envelope,
@@ -44,10 +66,32 @@ from bearing_fault_detection.physics_features import (
 )
 from bearing_fault_detection.predict import validate_feature_schema
 from bearing_fault_detection.preprocessing import SignalWindow, segment_recording
+from bearing_fault_detection.synthetic_demo import (
+    SYNTHETIC_DEMO_CATALOG,
+    SyntheticDemoSignal,
+    generate_synthetic_demo_signal,
+)
 
-MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB safety cap
+logger = logging.getLogger(__name__)
+
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB upload cap
+MAX_MAT_EXPANDED_BYTES = 128 * 1024 * 1024  # 128 MB post-decompression cap
+MAX_SAMPLES = 1_000_000  # ~83 s at 12 kHz, ~20 s at 48 kHz
+MAX_CSV_COLUMNS = 50
+MAX_SAMPLING_RATE_HZ = 200_000
+MAX_RPM = 60_000.0
 ALLOWED_UPLOAD_EXTENSIONS = frozenset({".mat", ".csv", ".npy"})
 BLOCKED_MODEL_EXTENSIONS = frozenset({".pkl", ".pickle", ".joblib", ".pt", ".pth", ".h5", ".onnx"})
+DEPLOY_MANIFEST_REL = Path("deploy") / "model_manifest.json"
+DEPLOY_MODELS_REL = Path("deploy") / "models"
+HDF5_MAGIC = b"\x89HDF\r\n\x1a\n"
+_MAT_MI_MATRIX = 14
+_MAT_MI_COMPRESSED = 15
+
+SYNTHETIC_DEMO_WARNING = (
+    "SYNTHETIC DEMONSTRATION SIGNAL — mathematically generated for pipeline illustration only. "
+    "This is NOT a real CWRU experimental recording and does NOT represent diagnostic accuracy."
+)
 
 
 class DemoValidationError(ValueError):
@@ -56,7 +100,7 @@ class DemoValidationError(ValueError):
 
 @dataclass(frozen=True)
 class ModelOption:
-    """Trusted local model artifact surfaced in the Streamlit selector."""
+    """Trusted local or manifest-pinned model artifact surfaced in the selector."""
 
     label: str
     model_path: Path
@@ -73,6 +117,11 @@ class ModelOption:
     lowpass_cutoff_hz: float | None
     protocol_name: str
     model_sha256_prefix: str
+    pinned_model_sha256: str | None = None
+    pinned_meta_sha256: str | None = None
+    pinned_model_bytes: int | None = None
+    pinned_meta_bytes: int | None = None
+    manifest_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -90,7 +139,7 @@ class ExampleRecording:
 
 @dataclass(frozen=True)
 class DemoAnalysisResult:
-    """Structured real-data output powering all Streamlit tabs and downloadable reports."""
+    """Structured real-data or clearly labeled synthetic output for Streamlit tabs & reports."""
 
     input_name: str
     input_source: str
@@ -123,8 +172,81 @@ class DemoAnalysisResult:
     model_sha256: str
 
 
-def _parse_model_option(mpath: Path, group_label: str) -> ModelOption | None:
-    meta_path = mpath.with_suffix(".meta.json")
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _sanitize_display_name(name: str) -> str:
+    cleaned = "".join(ch for ch in Path(name).name if ch.isprintable() and ch not in "\r\n\t")
+    return cleaned or "recording"
+
+
+def _resolve_under_root(root: Path, rel_path: str, label: str) -> Path:
+    if not isinstance(rel_path, str) or not rel_path.strip():
+        raise ArtifactError(f"Pinned manifest {label} must be a non-empty relative path string.")
+    rel = Path(rel_path)
+    if rel.is_absolute():
+        raise ArtifactError(f"Pinned manifest {label} must be relative, got {rel_path!r}.")
+    root_resolved = root.resolve()
+    target = (root_resolved / rel).resolve()
+    try:
+        target.relative_to(root_resolved)
+    except ValueError as exc:
+        raise ArtifactError(f"Pinned manifest {label} escapes allowed directory: {rel_path!r}.") from exc
+    return target
+
+
+def _verify_pinned_files(
+    *,
+    model_path: Path,
+    meta_path: Path,
+    expected_model_sha: str,
+    expected_meta_sha: str,
+    expected_model_bytes: int | None = None,
+    expected_meta_bytes: int | None = None,
+) -> None:
+    if not model_path.exists():
+        raise ArtifactError(f"Pinned model artifact missing: {model_path.name}")
+    if not meta_path.exists():
+        raise ArtifactError(f"Pinned model metadata sidecar missing: {meta_path.name}")
+    if expected_model_bytes is not None and model_path.stat().st_size != expected_model_bytes:
+        raise ArtifactError(
+            f"Pinned size mismatch for '{model_path.name}': expected {expected_model_bytes} bytes, "
+            f"got {model_path.stat().st_size} bytes."
+        )
+    if expected_meta_bytes is not None and meta_path.stat().st_size != expected_meta_bytes:
+        raise ArtifactError(
+            f"Pinned size mismatch for '{meta_path.name}': expected {expected_meta_bytes} bytes, "
+            f"got {meta_path.stat().st_size} bytes."
+        )
+    actual_model_sha = _sha256_file(model_path)
+    if actual_model_sha != expected_model_sha:
+        raise ArtifactError(
+            f"Pinned SHA-256 mismatch for '{model_path.name}': artifact may be corrupted or modified."
+        )
+    actual_meta_sha = _sha256_file(meta_path)
+    if actual_meta_sha != expected_meta_sha:
+        raise ArtifactError(
+            f"Pinned SHA-256 mismatch for '{meta_path.name}': sidecar metadata may be corrupted or modified."
+        )
+
+
+def _parse_model_option(
+    mpath: Path,
+    group_label: str,
+    *,
+    meta_path_override: Path | None = None,
+    pinned_model_sha256: str | None = None,
+    pinned_meta_sha256: str | None = None,
+    pinned_model_bytes: int | None = None,
+    pinned_meta_bytes: int | None = None,
+    manifest_id: str | None = None,
+) -> ModelOption | None:
+    meta_path = meta_path_override or mpath.with_suffix(".meta.json")
     if not meta_path.exists():
         return None
     try:
@@ -155,8 +277,9 @@ def _parse_model_option(mpath: Path, group_label: str) -> ModelOption | None:
     lp_raw = prep.get("lowpass_cutoff_hz")
     lp_val = float(lp_raw) if lp_raw is not None else None
     model_name = str(meta.get("model_name", mpath.stem))
-    sha = str(meta.get("model_sha256", ""))
-    label = f"{group_label} | {fset} | {model_name} (v{sv})"
+    sha = pinned_model_sha256 or str(meta.get("model_sha256", ""))
+    pin_tag = " [pinned]" if pinned_model_sha256 else ""
+    label = f"{group_label} | {fset} | {model_name} (v{sv}){pin_tag}"
     return ModelOption(
         label=label,
         model_path=mpath,
@@ -173,12 +296,95 @@ def _parse_model_option(mpath: Path, group_label: str) -> ModelOption | None:
         lowpass_cutoff_hz=lp_val,
         protocol_name=str(meta.get("protocol_name", "unspecified")),
         model_sha256_prefix=sha[:12],
+        pinned_model_sha256=pinned_model_sha256,
+        pinned_meta_sha256=pinned_meta_sha256,
+        pinned_model_bytes=pinned_model_bytes,
+        pinned_meta_bytes=pinned_meta_bytes,
+        manifest_id=manifest_id,
     )
 
 
-def discover_trusted_models(repo_root: Path) -> list[ModelOption]:
-    """Scan ONLY trusted local artifact directories for verified .joblib bundles."""
+def load_deployment_models(repo_root: Path) -> tuple[list[ModelOption], list[str]]:
+    """Load ONLY maintainer-pinned models verified against deploy/model_manifest.json.
+
+    Returns (verified_options, integrity_errors). Never falls back to unpinned artifacts.
+    """
+    manifest_path = repo_root / DEPLOY_MANIFEST_REL
+    if not manifest_path.exists():
+        return [], [f"Pinned deployment manifest not found: {DEPLOY_MANIFEST_REL.as_posix()}"]
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return [], [f"Corrupted deployment manifest ({DEPLOY_MANIFEST_REL.as_posix()}): {exc}"]
+    if not isinstance(manifest, dict) or manifest.get("manifest_version") != 1:
+        return [], ["Unsupported deployment manifest version; expected manifest_version == 1."]
+    entries = manifest.get("models")
+    if not isinstance(entries, list):
+        return [], ["Deployment manifest 'models' field must be a list."]
+
     options: list[ModelOption] = []
+    errors: list[str] = []
+    models_root = repo_root / DEPLOY_MODELS_REL
+    for idx, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            errors.append(f"Manifest entry #{idx} is not an object.")
+            continue
+        eid = str(entry.get("id", f"entry_{idx}"))
+        try:
+            mpath = _resolve_under_root(repo_root, str(entry.get("model_path", "")), f"{eid}.model_path")
+            jpath = _resolve_under_root(repo_root, str(entry.get("meta_path", "")), f"{eid}.meta_path")
+            # Enforce strictly inside deploy/models/
+            mpath.relative_to(models_root.resolve())
+            jpath.relative_to(models_root.resolve())
+            m_sha = str(entry.get("model_sha256", "")).lower()
+            j_sha = str(entry.get("meta_sha256", "")).lower()
+            if len(m_sha) != 64 or len(j_sha) != 64:
+                raise ArtifactError(f"Manifest entry '{eid}' contains invalid SHA-256 hex length.")
+            m_bytes = entry.get("model_bytes")
+            j_bytes = entry.get("meta_bytes")
+            if m_bytes is not None and (isinstance(m_bytes, bool) or not isinstance(m_bytes, int) or m_bytes <= 0):
+                raise ArtifactError(f"Manifest entry '{eid}' has invalid model_bytes.")
+            if j_bytes is not None and (isinstance(j_bytes, bool) or not isinstance(j_bytes, int) or j_bytes <= 0):
+                raise ArtifactError(f"Manifest entry '{eid}' has invalid meta_bytes.")
+
+            _verify_pinned_files(
+                model_path=mpath,
+                meta_path=jpath,
+                expected_model_sha=m_sha,
+                expected_meta_sha=j_sha,
+                expected_model_bytes=m_bytes,
+                expected_meta_bytes=j_bytes,
+            )
+            opt = _parse_model_option(
+                mpath,
+                str(entry.get("group_label", "Pinned")),
+                meta_path_override=jpath,
+                pinned_model_sha256=m_sha,
+                pinned_meta_sha256=j_sha,
+                pinned_model_bytes=m_bytes,
+                pinned_meta_bytes=j_bytes,
+                manifest_id=eid,
+            )
+            if opt is None:
+                raise ArtifactError(f"Metadata sidecar for '{eid}' failed schema validation.")
+            options.append(opt)
+        except (ArtifactError, ValueError) as exc:
+            logger.warning("Skipping pinned model '%s': %s", eid, exc)
+            errors.append(f"{eid}: {exc}")
+    return options, errors
+
+
+def discover_trusted_models(repo_root: Path, *, require_manifest: bool = False) -> list[ModelOption]:
+    """Discover trusted local model bundles.
+
+    Public deployments pass require_manifest=True to allow ONLY bundles verified
+    against deploy/model_manifest.json.
+    """
+    if require_manifest or (repo_root / DEPLOY_MANIFEST_REL).exists():
+        options, _ = load_deployment_models(repo_root)
+        return options
+
+    options = []
     v1_dir = repo_root / "artifacts" / "models"
     if v1_dir.exists():
         for mpath in sorted(v1_dir.glob("*.joblib")):
@@ -196,6 +402,11 @@ def discover_trusted_models(repo_root: Path) -> list[ModelOption]:
                 if opt is not None:
                     options.append(opt)
     return options
+
+
+def discover_synthetic_demo_signals() -> list[SyntheticDemoSignal]:
+    """Return clearly labeled synthetic demonstration signals (NOT real CWRU data)."""
+    return list(SYNTHETIC_DEMO_CATALOG)
 
 
 def discover_example_recordings(repo_root: Path) -> list[ExampleRecording]:
@@ -253,7 +464,7 @@ def discover_example_recordings(repo_root: Path) -> list[ExampleRecording]:
             sensor_channel="DE",
             approx_rpm=None,
             bearing_model="SKF_6205_2RS_DE",
-            reference_note="Non-monotonic low-RMS 0.014\" fault (~0.096 g, close to Normal; uses embedded RPM).",
+            reference_note="Non-monotonic low-RMS 0.014\" fault (~0.094 g, close to Normal; uses embedded RPM).",
         ),
         ExampleRecording(
             label="FE_IR007_0 (278.mat, 12 kHz FE, SKF 6203-2RS — cross-model shift)",
@@ -286,7 +497,7 @@ def validate_upload_bytes(filename: str, size_bytes: int, *, max_bytes: int = MA
     if suffix in BLOCKED_MODEL_EXTENSIONS:
         raise DemoValidationError(
             f"Refusing '{safe_name}': uploading model/pickle binaries ({suffix}) is prohibited for security reasons. "
-            "Select a trusted local model artifact instead."
+            "Select a pinned repository model artifact instead."
         )
     if suffix not in ALLOWED_UPLOAD_EXTENSIONS:
         raise DemoValidationError(
@@ -301,13 +512,183 @@ def validate_upload_bytes(filename: str, size_bytes: int, *, max_bytes: int = MA
         )
 
 
+def validate_mat_decompression_bounds(
+    path: Path,
+    *,
+    max_expanded_bytes: int = MAX_MAT_EXPANDED_BYTES,
+) -> None:
+    """Inspect a MATLAB v5 .mat file and block excessive zlib miCOMPRESSED expansion.
+
+    Also cleanly rejects MAT v7.3 (HDF5) and malformed/truncated headers before calling SciPy.
+    """
+    raw_size = path.stat().st_size
+    if raw_size == 0:
+        raise DemoValidationError("Uploaded .mat file is empty.")
+    with path.open("rb") as fh:
+        header = fh.read(128)
+    if header.startswith(HDF5_MAGIC):
+        raise DemoValidationError(
+            "MATLAB v7.3 (HDF5) .mat files are not supported. Export as MATLAB v5, CSV, or NPY."
+        )
+    if len(header) < 128:
+        raise DataLoadError(
+            "Uploaded .mat file is shorter than a valid 128-byte MATLAB v5 header."
+        )
+    endian_tag = header[126:128]
+    if endian_tag == b"IM":
+        endian = "<"
+    elif endian_tag == b"MI":
+        endian = ">"
+    else:
+        raise DataLoadError(
+            "Unrecognized .mat header endian indicator (expected MATLAB v5 file)."
+        )
+    version = struct.unpack(endian + "H", header[124:126])[0]
+    if version != 0x0100:
+        raise DataLoadError(
+            f"Unsupported .mat version 0x{version:04x} (expected MATLAB v5 0x0100)."
+        )
+
+    expanded_total = 0
+    with path.open("rb") as fh:
+        fh.seek(128)
+        while fh.tell() < raw_size:
+            tag = fh.read(8)
+            if len(tag) < 8:
+                raise DemoValidationError("Truncated tag in MATLAB v5 .mat file.")
+            dtype_hi, nbytes_or_small = struct.unpack(endian + "II", tag)
+            # Small data element format stores byte count in upper 16 bits of first uint32
+            upper_len = (dtype_hi >> 16) & 0xFFFF
+            if upper_len != 0:
+                if upper_len > 4:
+                    raise DemoValidationError("Invalid small-data-element tag in .mat file.")
+                expanded_total += upper_len
+                if expanded_total > max_expanded_bytes:
+                    raise DemoValidationError(
+                        f"Uploaded .mat expands beyond the {max_expanded_bytes // (1024 * 1024)} MB safety limit."
+                    )
+                continue
+
+            elem_type = dtype_hi
+            elem_bytes = nbytes_or_small
+            padded = (elem_bytes + 7) & ~7
+            if elem_bytes > raw_size - fh.tell():
+                raise DemoValidationError("Corrupted element size in MATLAB v5 .mat file.")
+
+            if elem_type == _MAT_MI_COMPRESSED:
+                remaining_budget = max_expanded_bytes - expanded_total
+                decompressor = zlib.decompressobj()
+                bytes_left = elem_bytes
+                while bytes_left > 0:
+                    chunk = fh.read(min(65536, bytes_left))
+                    if not chunk:
+                        raise DemoValidationError("Truncated compressed stream in .mat file.")
+                    bytes_left -= len(chunk)
+                    try:
+                        out = decompressor.decompress(chunk, remaining_budget + 1)
+                    except zlib.error as exc:
+                        raise DataLoadError(
+                            f"Corrupted compressed payload inside .mat file: {exc}"
+                        ) from exc
+                    expanded_total += len(out)
+                    remaining_budget = max_expanded_bytes - expanded_total
+                    if remaining_budget < 0:
+                        raise DemoValidationError(
+                            f"Compressed .mat file exceeds the {max_expanded_bytes // (1024 * 1024)} MB "
+                            "decompression safety limit."
+                        )
+                try:
+                    tail = decompressor.flush()
+                except zlib.error as exc:
+                    raise DemoValidationError(
+                        f"Corrupted compressed stream terminator in .mat file: {exc}"
+                    ) from exc
+                expanded_total += len(tail)
+                if expanded_total > max_expanded_bytes:
+                    raise DemoValidationError(
+                        f"Compressed .mat file exceeds the {max_expanded_bytes // (1024 * 1024)} MB "
+                        "decompression safety limit."
+                    )
+                if padded > elem_bytes:
+                    fh.seek(padded - elem_bytes, 1)
+            else:
+                expanded_total += elem_bytes
+                if expanded_total > max_expanded_bytes:
+                    raise DemoValidationError(
+                        f"Uploaded .mat file exceeds the {max_expanded_bytes // (1024 * 1024)} MB safety limit."
+                    )
+                fh.seek(padded, 1)
+
+
+def _preflight_upload_file(path: Path, *, max_samples: int = MAX_SAMPLES) -> None:
+    """Apply format-specific memory & expansion safety caps before full array parsing."""
+    suffix = path.suffix.lower()
+    if suffix == ".mat":
+        validate_mat_decompression_bounds(path)
+    elif suffix == ".npy":
+        try:
+            with path.open("rb") as fh:
+                major, minor = np.lib.format.read_magic(fh)
+                if (major, minor) == (1, 0):
+                    shape, _, dtype = np.lib.format.read_array_header_1_0(fh)
+                elif (major, minor) == (2, 0):
+                    shape, _, dtype = np.lib.format.read_array_header_2_0(fh)
+                elif (major, minor) == (3, 0):
+                    hlen_bytes = fh.read(4)
+                    if len(hlen_bytes) < 4:
+                        raise DemoValidationError("Truncated .npy v3.0 header.")
+                    hlen = struct.unpack("<I", hlen_bytes)[0]
+                    if hlen > 65536:
+                        raise DemoValidationError("Excessively large .npy header.")
+                    header_dict = ast.literal_eval(fh.read(hlen).decode("utf-8"))
+                    shape = tuple(header_dict["shape"])
+                    dtype = np.dtype(header_dict["descr"])
+                else:
+                    raise DemoValidationError(f"Unsupported .npy format version ({major}, {minor}).")
+        except DemoValidationError:
+            raise
+        except Exception as exc:
+            raise DemoValidationError(f"Failed to inspect uploaded .npy file: {exc}") from exc
+        if getattr(dtype, "hasobject", False):
+            raise DemoValidationError("Refusing object-dtype .npy file (pickle deserialization prohibited).")
+        total_elems = 1
+        for dim in shape:
+            total_elems *= int(dim)
+            if total_elems > max_samples:
+                raise DemoValidationError(
+                    f"Uploaded .npy signal exceeds the {max_samples:,}-sample safety limit (shape={shape})."
+                )
+    elif suffix == ".csv":
+        try:
+            preview = pd.read_csv(path, nrows=5)
+        except Exception as exc:
+            raise DemoValidationError(f"Failed to inspect uploaded CSV file: {exc}") from exc
+        if preview.shape[1] > MAX_CSV_COLUMNS:
+            raise DemoValidationError(
+                f"Uploaded CSV has {preview.shape[1]} columns, exceeding the {MAX_CSV_COLUMNS}-column limit."
+            )
+        # Count data rows quickly without coercing full frame into float64 memory
+        row_count = 0
+        with path.open("rb") as fh:
+            for _ in fh:
+                row_count += 1
+                if row_count > max_samples + 2:  # header + trailing newline tolerance
+                    raise DemoValidationError(
+                        f"Uploaded CSV exceeds the {max_samples:,}-sample safety limit."
+                    )
+
+
 def _check_cwru_catalog_guards(
     filename: str,
     input_fs: int,
     target_fs: int,
     requires_geom: bool,
+    *,
+    is_synthetic: bool = False,
 ) -> list[str]:
-    """Check known CWRU sampling-rate mismatches (hard error) and NTN OOD warnings."""
+    """Check known CWRU sampling-rate mismatches and NTN OOD warnings."""
+    if is_synthetic:
+        return [SYNTHETIC_DEMO_WARNING]
     fname = Path(filename).name.lower()
     catalog_map = {
         e.filename.lower(): e
@@ -338,21 +719,34 @@ def _check_cwru_catalog_guards(
     return warnings_list
 
 
-def run_demo_analysis(
-    input_path: str | Path,
+def _run_analysis_on_recording(
+    recording: RawRecording,
     model_option: ModelOption,
     *,
     sampling_rate_hz: int,
-    sensor_channel: str = "DE",
-    csv_column: str | None = None,
-    rpm: float | None = None,
-    geometry: BearingGeometry | None = None,
-    display_name: str | None = None,
-    input_source: str = "local_file",
+    sensor_channel: str,
+    rpm: float | None,
+    geometry: BearingGeometry | None,
+    display_name: str,
+    input_source: str,
 ) -> DemoAnalysisResult:
-    """Run full verified preprocessing, feature extraction, signal analysis, and inference."""
-    if isinstance(sampling_rate_hz, bool) or not isinstance(sampling_rate_hz, int) or sampling_rate_hz <= 0:
-        raise DemoValidationError(f"Sampling frequency must be a positive integer (Hz), got {sampling_rate_hz!r}.")
+    """Shared verified inference execution path for files, uploads, and synthetic demos."""
+    if recording.signal.size > MAX_SAMPLES:
+        raise DemoValidationError(
+            f"Recording contains {recording.signal.size:,} samples, exceeding the "
+            f"{MAX_SAMPLES:,}-sample limit."
+        )
+
+    # Enforce pinned manifest SHA-256 right before deserialization if bundle is pinned.
+    if model_option.pinned_model_sha256 is not None and model_option.pinned_meta_sha256 is not None:
+        _verify_pinned_files(
+            model_path=model_option.model_path,
+            meta_path=model_option.meta_path,
+            expected_model_sha=model_option.pinned_model_sha256,
+            expected_meta_sha=model_option.pinned_meta_sha256,
+            expected_model_bytes=model_option.pinned_model_bytes,
+            expected_meta_bytes=model_option.pinned_meta_bytes,
+        )
 
     bundle: ModelBundle = load_model_bundle(model_option.model_path, verify_checksum=True)
     meta = bundle.metadata
@@ -372,29 +766,30 @@ def run_demo_analysis(
     else:
         canonical_reqs = {"requires_envelope": False, "requires_rpm": False, "requires_bearing_geometry": False}
 
-    shown_name = display_name or Path(input_path).name
+    shown_name = _sanitize_display_name(display_name)
     warnings_list = _check_cwru_catalog_guards(
         shown_name,
         sampling_rate_hz,
         target_fs,
         canonical_reqs["requires_bearing_geometry"],
+        is_synthetic=(input_source == "synthetic_demo"),
     )
 
-    recording: RawRecording = load_generic_signal_file(
-        input_path,
-        sampling_rate_hz=sampling_rate_hz,
-        sensor_channel=sensor_channel,
-        csv_column=csv_column or None,
-    )
+    trained_sklearn = str((meta.get("versions") or {}).get("scikit_learn", ""))
+    if trained_sklearn and trained_sklearn != sklearn.__version__:
+        warnings_list.append(
+            f"Runtime scikit-learn ({sklearn.__version__}) differs from training version ({trained_sklearn}); "
+            "predictions may differ or fail."
+        )
 
     # Resolve RPM without silent guessing when required
     rpm_used: float | None = None
     rpm_origin = "not_used"
     if rpm is not None:
-        if isinstance(rpm, bool) or not np.isfinite(float(rpm)) or float(rpm) <= 0.0:
-            raise DemoValidationError(f"RPM must be finite and > 0, got {rpm!r}.")
+        if isinstance(rpm, bool) or not np.isfinite(float(rpm)) or not (0.0 < float(rpm) <= MAX_RPM):
+            raise DemoValidationError(f"RPM must be finite and in (0, {MAX_RPM:.0f}], got {rpm!r}.")
         rpm_used = float(rpm)
-        rpm_origin = "user_input"
+        rpm_origin = "synthetic_spec" if input_source == "synthetic_demo" else "user_input"
         if recording.rpm_source == "mat_file" and recording.rpm is not None and abs(rpm_used - recording.rpm) > 1e-6:
             warnings_list.append(
                 f"User RPM ({rpm_used:.1f}) overrides embedded .mat RPM ({recording.rpm:.1f})."
@@ -519,7 +914,6 @@ def run_demo_analysis(
     else:
         predicted_label = sorted(vote_counts.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
 
-    # Always disclose known model uncertainty limitation
     if model_option.model_name == "svm_rbf":
         warnings_list.append(
             "Calibration limitation: Platt-calibrated RBF SVM showed severe overconfidence on OOD tests "
@@ -532,7 +926,6 @@ def run_demo_analysis(
     if rejected > 0:
         warnings_list.append(f"{rejected} window(s) were rejected due to non-finite sample values.")
 
-    # Real signal & spectral visualizations from the actual processed first window
     first_win = windows[0].signal
     fft_freqs, fft_amp, _ = compute_single_sided_spectrum(
         first_win, target_fs, fft_window=fcfg.fft_window, remove_mean=True
@@ -597,6 +990,88 @@ def run_demo_analysis(
     )
 
 
+def run_demo_analysis(
+    input_path: str | Path,
+    model_option: ModelOption,
+    *,
+    sampling_rate_hz: int,
+    sensor_channel: str = "DE",
+    csv_column: str | None = None,
+    rpm: float | None = None,
+    geometry: BearingGeometry | None = None,
+    display_name: str | None = None,
+    input_source: str = "local_file",
+) -> DemoAnalysisResult:
+    """Run full verified preprocessing, feature extraction, signal analysis, and inference."""
+    if (
+        isinstance(sampling_rate_hz, bool)
+        or not isinstance(sampling_rate_hz, int)
+        or not (0 < sampling_rate_hz <= MAX_SAMPLING_RATE_HZ)
+    ):
+        raise DemoValidationError(
+            f"Sampling frequency must be a positive integer <= {MAX_SAMPLING_RATE_HZ} Hz, got {sampling_rate_hz!r}."
+        )
+    path = Path(input_path)
+    if input_source == "user_upload":
+        _preflight_upload_file(path)
+
+    recording: RawRecording = load_generic_signal_file(
+        path,
+        sampling_rate_hz=sampling_rate_hz,
+        sensor_channel=sensor_channel,
+        csv_column=csv_column or None,
+    )
+    return _run_analysis_on_recording(
+        recording,
+        model_option,
+        sampling_rate_hz=sampling_rate_hz,
+        sensor_channel=sensor_channel,
+        rpm=rpm,
+        geometry=geometry,
+        display_name=display_name or path.name,
+        input_source=input_source,
+    )
+
+
+def run_synthetic_demo_analysis(
+    demo_id: str,
+    model_option: ModelOption,
+    *,
+    rpm: float | None = None,
+    geometry: BearingGeometry | None = None,
+) -> DemoAnalysisResult:
+    """Run inference on a clearly labeled mathematical synthetic demonstration waveform."""
+    spec, signal = generate_synthetic_demo_signal(demo_id)
+    recording = RawRecording(
+        recording_id=spec.demo_id,
+        filename=f"{spec.demo_id}.synthetic",
+        filepath=f"<synthetic:{spec.demo_id}>",
+        sensor_channel=spec.sensor_channel,
+        signal=signal,
+        sampling_rate_hz=spec.sampling_rate_hz,
+        rpm=spec.rpm,
+        rpm_source="synthetic_spec",
+        signal_sha256=compute_signal_sha256(signal),
+        mat_variable="synthetic_signal",
+        condition="SyntheticDemo",
+        fault_type="SyntheticDemo",
+        bearing_make="Simulated",
+        primary_subset=False,
+    )
+    rpm_use = rpm if rpm is not None else spec.rpm
+    geom_use = geometry if geometry is not None else BEARING_GEOMETRY_REGISTRY.get(spec.bearing_model)
+    return _run_analysis_on_recording(
+        recording,
+        model_option,
+        sampling_rate_hz=spec.sampling_rate_hz,
+        sensor_channel=spec.sensor_channel,
+        rpm=rpm_use,
+        geometry=geom_use,
+        display_name=f"{spec.demo_id} (SYNTHETIC — NOT real CWRU)",
+        input_source="synthetic_demo",
+    )
+
+
 def run_demo_analysis_from_bytes(
     filename: str,
     payload: bytes,
@@ -610,7 +1085,7 @@ def run_demo_analysis_from_bytes(
 ) -> DemoAnalysisResult:
     """Validate uploaded bytes safely, run analysis in an isolated temp dir, and clean up."""
     validate_upload_bytes(filename, len(payload))
-    safe_name = Path(filename).name
+    safe_name = _sanitize_display_name(filename)
     with tempfile.TemporaryDirectory() as tmp_dir:
         tmp_path = Path(tmp_dir) / safe_name
         tmp_path.write_bytes(payload)
@@ -634,6 +1109,7 @@ def build_prediction_report_json(result: DemoAnalysisResult) -> str:
             "Experimental bearing fault classification demonstration trained on CWRU laboratory data. "
             "NOT an industrial safety or condition-monitoring system."
         ),
+        "is_synthetic_input": (result.input_source == "synthetic_demo"),
         "generated_at_utc": result.generated_at_utc,
         "input": {
             "name": result.input_name,
@@ -647,6 +1123,7 @@ def build_prediction_report_json(result: DemoAnalysisResult) -> str:
             "bearing_geometry": result.geometry_used.name if result.geometry_used else None,
         },
         "model": {
+            "manifest_id": result.model_option.manifest_id,
             "label": result.model_option.label,
             "model_name": result.model_option.model_name,
             "feature_set_name": result.model_option.feature_set_name,
@@ -675,20 +1152,26 @@ def build_prediction_report_markdown(result: DemoAnalysisResult) -> str:
         "",
         "> **Experimental Notice:** Laboratory research demonstration trained on CWRU data. NOT an industrial safety or condition-monitoring system.",
         "",
-        f"- **Generated (UTC):** `{result.generated_at_utc}`",
-        f"- **Input:** `{result.input_name}` (`{result.input_source}`, sensor `{result.sensor_channel}`)",
-        f"- **Sampling Rate:** `{result.input_sampling_rate_hz} Hz` → target `{result.target_sampling_rate_hz} Hz` (resampled: `{result.resampled}`)",
-        f"- **RPM:** `{result.rpm_used}` (`{result.rpm_origin}`)",
-        f"- **Bearing Geometry:** `{result.geometry_used.name if result.geometry_used else 'not required / not provided'}`",
-        f"- **Model:** `{result.model_option.label}` (SHA-256: `{result.model_sha256[:16]}…`)",
-        "",
-        "## Prediction Summary",
-        f"- **Recording-level predicted condition:** **{result.predicted_label}**",
-        f"- **Windows analyzed:** `{result.window_count}` (`{result.rejected_window_count}` rejected)",
-        f"- **Window vote counts:** `{result.window_vote_counts}`",
-        f"- **Mean probabilities:** `{result.mean_probabilities}`",
-        "",
     ]
+    if result.input_source == "synthetic_demo":
+        lines.extend([f"> **{SYNTHETIC_DEMO_WARNING}**", ""])
+    lines.extend(
+        [
+            f"- **Generated (UTC):** `{result.generated_at_utc}`",
+            f"- **Input:** `{result.input_name}` (`{result.input_source}`, sensor `{result.sensor_channel}`)",
+            f"- **Sampling Rate:** `{result.input_sampling_rate_hz} Hz` → target `{result.target_sampling_rate_hz} Hz` (resampled: `{result.resampled}`)",
+            f"- **RPM:** `{result.rpm_used}` (`{result.rpm_origin}`)",
+            f"- **Bearing Geometry:** `{result.geometry_used.name if result.geometry_used else 'not required / not provided'}`",
+            f"- **Model:** `{result.model_option.label}` (SHA-256: `{result.model_sha256[:16]}…`)",
+            "",
+            "## Prediction Summary",
+            f"- **Recording-level predicted condition:** **{result.predicted_label}**",
+            f"- **Windows analyzed:** `{result.window_count}` (`{result.rejected_window_count}` rejected)",
+            f"- **Window vote counts:** `{result.window_vote_counts}`",
+            f"- **Mean probabilities:** `{result.mean_probabilities}`",
+            "",
+        ]
+    )
     if result.warnings:
         lines.append("## Uncertainty & OOD Warnings")
         for w in result.warnings:

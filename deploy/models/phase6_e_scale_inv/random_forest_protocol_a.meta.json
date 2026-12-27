@@ -1,0 +1,158 @@
+{
+  "schema_version": 2,
+  "package_version": "0.1.0",
+  "saved_at_utc": "2026-12-26T10:41:42.712479+00:00",
+  "protocol_name": "protocol_a_test_load_3hp__E_scale_invariant_robust",
+  "model_name": "random_forest",
+  "classes": [
+    "Ball",
+    "InnerRace",
+    "Normal",
+    "OuterRace"
+  ],
+  "feature_columns": [
+    "skewness",
+    "kurtosis",
+    "crest_factor",
+    "fft_dominant_freq_hz",
+    "fft_spectral_centroid_hz",
+    "fft_spectral_bandwidth_hz",
+    "fft_spectral_entropy",
+    "fft_band_ratio_0_500_hz",
+    "fft_band_ratio_500_1500_hz",
+    "fft_band_ratio_1500_3000_hz",
+    "fft_band_ratio_3000_5000_hz",
+    "mad_to_iqr_ratio",
+    "robust_crest_factor",
+    "impulse_factor",
+    "shape_factor",
+    "clearance_factor",
+    "zero_crossing_rate",
+    "env_kurtosis",
+    "env_skewness",
+    "env_crest_factor",
+    "env_spectral_entropy",
+    "env_peak_to_median_snr",
+    "env_low_band_ratio",
+    "phys_env_bpfo_h1_ratio",
+    "phys_env_bpfo_h123_ratio",
+    "phys_env_bpfo_h1_snr",
+    "phys_env_bpfi_h1_ratio",
+    "phys_env_bpfi_h123_ratio",
+    "phys_env_bpfi_h1_snr",
+    "phys_env_two_bsf_h1_ratio",
+    "phys_env_two_bsf_h123_ratio",
+    "phys_env_two_bsf_h1_snr",
+    "phys_env_ftf_h1_ratio",
+    "phys_env_ftf_h123_ratio",
+    "phys_env_ftf_h1_snr",
+    "phys_env_bpfi_sideband_ratio",
+    "phys_env_log_bpfi_over_bpfo",
+    "phys_env_log_2bsf_over_bpfo",
+    "phys_env_log_2bsf_over_bpfi",
+    "phys_raw_bpfo_h1_ratio",
+    "phys_raw_bpfi_h1_ratio",
+    "phys_raw_two_bsf_h1_ratio",
+    "order_env_dominant_order",
+    "order_env_centroid_order",
+    "order_env_bandwidth_order",
+    "order_env_spectral_entropy",
+    "order_env_band_ratio_0p2_2p0",
+    "order_env_band_ratio_2p0_4p2",
+    "order_env_band_ratio_4p2_5p1",
+    "order_env_band_ratio_5p1_6p2",
+    "order_env_band_ratio_6p2_12p0",
+    "order_env_band_ratio_12p0_40p0",
+    "env_dominant_order"
+  ],
+  "best_params": {
+    "max_depth": null,
+    "min_samples_leaf": 1,
+    "n_estimators": 200
+  },
+  "cv_score_f1_macro": 0.9964557732732962,
+  "cv_folds_used": 3,
+  "train_samples": 3465,
+  "train_recordings": 30,
+  "target_sampling_rate_hz": 12000,
+  "preprocessing": {
+    "window_length": 2048,
+    "overlap": 0.5,
+    "nan_policy": "reject_window",
+    "drop_dc_offset": true,
+    "allow_resampling": true,
+    "lowpass_cutoff_hz": 5000.0
+  },
+  "features": {
+    "fft_window": "hann",
+    "kurtosis_fisher": true,
+    "kurtosis_bias": true,
+    "include_mean": false,
+    "frequency_bands_hz": [
+      [
+        0.0,
+        500.0
+      ],
+      [
+        500.0,
+        1500.0
+      ],
+      [
+        1500.0,
+        3000.0
+      ],
+      [
+        3000.0,
+        5000.0
+      ]
+    ],
+    "feature_set_name": "E_scale_invariant_robust",
+    "requires_rpm": true,
+    "requires_bearing_geometry": true,
+    "envelope_band_hz": [
+      3500.0,
+      4500.0
+    ],
+    "envelope_filter_order": 4,
+    "use_squared_envelope": false,
+    "slip_fraction": 0.03,
+    "min_tol_bins": 1.5,
+    "order_bands": [
+      [
+        0.2,
+        2.0
+      ],
+      [
+        2.0,
+        4.2
+      ],
+      [
+        4.2,
+        5.1
+      ],
+      [
+        5.1,
+        6.2
+      ],
+      [
+        6.2,
+        12.0
+      ],
+      [
+        12.0,
+        40.0
+      ]
+    ],
+    "band_selection_mode": "sk_train_only",
+    "training_bearing_model": "SKF_6205_2RS_DE"
+  },
+  "versions": {
+    "python": "3.14.4",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "scikit_learn": "1.10.0",
+    "joblib": "1.6.0"
+  },
+  "model_filename": "random_forest_protocol_a.joblib",
+  "model_sha256": "366fcca68e03c3354ed8725d2da252f43aa87071c97be6a31bef7e73a788875f"
+}

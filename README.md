@@ -2,7 +2,7 @@
 
 A reproducible, leakage-audited classical machine learning benchmark for diagnosing rolling-element bearing faults from real **Case Western Reserve University (CWRU)** accelerometer recordings.
 
-**Release version:** `0.1.0` | **Code license:** MIT (raw CWRU data excluded; see [Licensing](#licensing--dataset-notice))
+**Release version:** `0.2.0` | **Code license:** MIT (raw CWRU data excluded; see [Licensing](#licensing--dataset-notice)) | **Cloud guide:** [docs/deployment.md](docs/deployment.md)
 
 ---
 
@@ -139,7 +139,9 @@ pip install -e ".[dev,demo]"
 streamlit run app.py
 ```
 
-For the exact verified Windows / Python 3.14.4 package snapshot (core + dev; install `demo` extra separately with `pip install -e ".[demo]"`), see [requirements-lock.txt](requirements-lock.txt). Package metadata targets Python `>=3.10`; locally only **Python 3.14.4 on Windows 11** was executed (Linux/macOS and Python `3.10–3.13` are configured in CI or unexecuted locally).
+- `requirements.txt` targets **Streamlit Community Cloud** (`Linux` / **Python `3.12`**, `scikit-learn==1.10.0`, `joblib==1.6.0`, `streamlit>=1.40,<2.0`, `-e .`).
+- `requirements-lock.txt` is the Windows / Python `3.14.4` local dev snapshot (core + dev).
+- Advisory note: transitive `pillow==13.0.0` carries `CVE-2026-137940` (web advisory cites fix target `13.1.0`, while live PyPI JSON still served `13.0.0` as latest on `2026-12-27`; `PIL.ImageMath` is unused). See [docs/deployment_verification_report.md](docs/deployment_verification_report.md).
 
 ### Run the Full Pipeline & Phase 6 Ablations
 ```powershell
@@ -148,12 +150,14 @@ bearing-fd --config configs/baseline_v1.yaml evaluate      # Reproduce preserved
 python scripts/run_phase6_ablation.py --workers 6          # Run Phase 6 A-F ablations -> reports/phase6/
 ```
 
-### Launch the Lightweight Streamlit Demonstration App
+### Launch the Lightweight Streamlit Demonstration App (Local or Cloud)
 ```powershell
-pip install -e ".[demo]"    # Keeps core CLI/research dependencies lightweight
+pip install -r requirements.txt    # Cloud-equivalent install (Python 3.12 recommended; includes -e .)
+# OR for local dev + tests:
+pip install -e ".[dev,demo]"
 streamlit run app.py
 ```
-The app reuses the verified preprocessing, feature extraction, checksum-checked model loading, and prediction modules directly. It supports bundled CWRU examples (when downloaded), `.mat`/`.csv`/`.npy` uploads (max 25 MB; model/pickle uploads prohibited; no auto-training), conditional RPM/geometry inputs for physics models, raw/processed waveforms, FFT & Hilbert envelope spectra, feature summaries, downloadable JSON/Markdown prediction reports, and committed benchmark comparisons. *It is an experimental bearing fault classification demonstration, NOT an industrial safety monitoring system.*
+The app reuses the verified preprocessing, feature extraction, and prediction modules directly, restricting deserialization strictly to the **5 maintainer-pinned bundles** in `deploy/models/` verified against SHA-256 digests and sizes in `deploy/model_manifest.json` (`1.19 MB` total). When raw CWRU `.mat` files are absent (fresh cloud clone), it runs on **clearly labeled mathematical synthetic demonstration signals** (`NOT real CWRU`) plus user uploads (`.mat`/`.csv`/`.npy`, max `25 MB`, `128 MB` MAT decompression guard, `1,000,000`-sample cap; model/pickle uploads prohibited; no auto-training or upload retention). See [docs/deployment.md](docs/deployment.md) for exact **Streamlit Community Cloud** setup steps (`NishantJ-737/bearing-fault-detection`, Python `3.12`). *It is an experimental bearing fault classification demonstration, NOT an industrial safety monitoring system.*
 
 ### Example Predictions (Verified CLI Outputs)
 ```powershell
@@ -200,7 +204,10 @@ bearing-fault-detection/
 ├── data/manifests/         # Committed SHA-256, validation, and split-audit manifests (raw .mat ignored)
 ├── baselines/v1_baseline/  # Immutable snapshot of v1 config, reports, figures, manifests, checksums
 ├── reports/                # v1 reports/figures + reports/phase6/ ablation CSV/JSON/figures
-├── docs/                   # Research, architecture, audits, reproducibility, release & interview guides
+├── deploy/                 # 5 pinned cloud model bundles (1.19 MB) + model_manifest.json
+├── .streamlit/             # Streamlit server & upload-limit configuration
+├── .python-version         # Targets Python 3.12 for Streamlit Community Cloud
+├── docs/                   # Research, audits, deployment, release & docs/learning/ study package
 ├── .github/workflows/      # ci.yml (ubuntu + windows Python 3.12 + advisory pip-audit)
 ├── CHANGELOG.md
 ├── LICENSE                 # MIT (original source code only; CWRU data excluded)
@@ -228,4 +235,4 @@ bearing-fault-detection/
 - Smith, W. A., & Randall, R. B. (2015). *Rolling element bearing diagnostics using the Case Western Reserve University data: A benchmark study.* MSSP, 64–65, 100–131. DOI: `10.1016/j.ymssp.2015.04.021`
 - Hendriks, J., Dumond, P., & Knox, D. A. (2022). *Towards better benchmarking using the CWRU bearing fault dataset.* MSSP, 169, 108732. DOI: `10.1016/j.ymssp.2021.108732`
 
-Additional project documentation: [reproducibility.md](docs/reproducibility.md) · [scientific_improvement_report.md](docs/scientific_improvement_report.md) · [final_verification_report.md](docs/final_verification_report.md) · [research_validity_report.md](docs/research_validity_report.md) · [audit_report.md](docs/audit_report.md) · [interview_guide.md](docs/interview_guide.md) · [release_checklist.md](docs/release_checklist.md).
+Additional project documentation: [deployment.md](docs/deployment.md) · [deployment_verification_report.md](docs/deployment_verification_report.md) · [reproducibility.md](docs/reproducibility.md) · [scientific_improvement_report.md](docs/scientific_improvement_report.md) · [final_verification_report.md](docs/final_verification_report.md) · [research_validity_report.md](docs/research_validity_report.md) · [audit_report.md](docs/audit_report.md) · [interview_guide.md](docs/interview_guide.md) · [learning/START_HERE.md](docs/learning/START_HERE.md).

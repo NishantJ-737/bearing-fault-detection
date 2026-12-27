@@ -3,6 +3,23 @@
 All notable changes to `bearing-fault-detection` are documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-27
+
+Prepared `bearing-fault-detection` for public deployment on **Streamlit Community Cloud** (`NishantJ-737/bearing-fault-detection`, Python `3.12`) with pinned maintainer-controlled model artifacts, clearly labeled synthetic demonstration signals, hardened upload preflights, and clean-checkout verification. Preserves `v0.1.0` tag and all historical experimental results untouched.
+
+### Added
+- **Pinned deployment model collection (`deploy/models/` + `deploy/model_manifest.json`, `1.19 MB` total):** 5 existing verified trained bundles (`v1_baseline_rf`, `v1_baseline_svm`, `phase6_d_rf`, `phase6_e_rf`, `phase6_e_svm`) with pinned `.joblib` + LF-normalized `.meta.json` SHA-256 digests and exact byte lengths. No retraining performed.
+- **Clearly labeled synthetic demonstration signals (`src/bearing_fault_detection/synthetic_demo.py`):** 4 pure-NumPy physics-simulated waveforms (`Healthy`, `BPFO`, `BPFI`, `2xBSF`) for keyless cloud demonstration when raw CWRU `.mat` files are absent (excluded due to lack of formal CWRU redistribution license). Every label, UI banner, and exported report explicitly marks synthetic inputs as `NOT real CWRU`.
+- **Streamlit Community Cloud config:** `.python-version` (`3.12`), `.streamlit/config.toml` (`maxUploadSize = 25`, `headless = true`, `enableXsrfProtection = true`, `gatherUsageStats = false`), and cloud-ready `requirements.txt` pinning `scikit-learn==1.10.0`, `joblib==1.6.0`, `streamlit>=1.40,<2.0`, and `-e .` for `src/`-layout installation.
+- **Deployment documentation & tests:** `docs/deployment.md`, `docs/deployment_verification_report.md`, `tests/test_deployment_hardening.py` (pinned manifest dual-file tamper test, path traversal, MAT zlib bomb, HDF5, `.npy` header cap, CSV column cap, synthetic demos, concurrency isolation, stale-result clearing).
+- **Optional Streamlit demo & beginner learning package (included on `main` since `v0.1.0`):** `app.py`, `src/bearing_fault_detection/demo_service.py`, `tests/test_demo_app.py`, and `docs/learning/` (9 study guides, 105 Q&As, 11 exercises with separate solutions).
+
+### Changed & Hardened
+- **`demo_service.py`:** Enforced `deploy/model_manifest.json` pinned verification in `load_deployment_models()` and immediately before `joblib.load()` (blocking dual `.joblib` + `.meta.json` replacement); added bounded MAT v5 `miCOMPRESSED` zlib decompression preflight (`128 MB` cap), HDF5/v7.3 rejection, header-only `.npy` size/object-dtype check (no Windows mmap handle leak), `1,000,000`-sample & `50`-CSV-column caps, RPM/sampling-rate upper bounds, runtime `scikit-learn` version mismatch warning, and control-character filename sanitization.
+- **`app.py`:** Switched to `load_deployment_models()` (strict pinned manifest enforcement), replaced global `pyplot` state with thread-safe Matplotlib OO `Figure(...)`, cleared stale results immediately whenever model/source/parameters change, added `Synthetic Demo` mode (default when raw CWRU data is absent), cached read-only benchmark CSV loading, and enforced visible integrity/synthetic warnings.
+- **`.github/workflows/ci.yml`:** Upgraded CI check job to install `.[dev,demo]`, lint `app.py`, type-check `app.py` with `mypy`, and execute `AppTest` + deployment hardening tests on `ubuntu-latest` and `windows-latest` Python `3.12`.
+- **Version bump:** `pyproject.toml` and `src/bearing_fault_detection/__init__.py` updated to `0.2.0`.
+
 ## [0.1.0] - 2026-12-26
 
 Initial public-release preparation of the verified baseline and physics-informed bearing fault detection pipeline on the official CWRU dataset.

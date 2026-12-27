@@ -1,0 +1,138 @@
+{
+  "schema_version": 2,
+  "package_version": "0.1.0",
+  "saved_at_utc": "2026-12-26T10:41:33.436721+00:00",
+  "protocol_name": "protocol_a_test_load_3hp__D_baseline_plus_order_norm",
+  "model_name": "random_forest",
+  "classes": [
+    "Ball",
+    "InnerRace",
+    "Normal",
+    "OuterRace"
+  ],
+  "feature_columns": [
+    "std",
+    "var",
+    "rms",
+    "peak",
+    "peak_to_peak",
+    "skewness",
+    "kurtosis",
+    "crest_factor",
+    "signal_energy",
+    "fft_dominant_freq_hz",
+    "fft_dominant_amp",
+    "fft_spectral_centroid_hz",
+    "fft_spectral_bandwidth_hz",
+    "fft_spectral_entropy",
+    "fft_band_energy_0_500_hz",
+    "fft_band_energy_500_1500_hz",
+    "fft_band_energy_1500_3000_hz",
+    "fft_band_energy_3000_5000_hz",
+    "fft_band_ratio_0_500_hz",
+    "fft_band_ratio_500_1500_hz",
+    "fft_band_ratio_1500_3000_hz",
+    "fft_band_ratio_3000_5000_hz",
+    "order_env_dominant_order",
+    "order_env_centroid_order",
+    "order_env_bandwidth_order",
+    "order_env_spectral_entropy",
+    "order_env_band_ratio_0p2_2p0",
+    "order_env_band_ratio_2p0_4p2",
+    "order_env_band_ratio_4p2_5p1",
+    "order_env_band_ratio_5p1_6p2",
+    "order_env_band_ratio_6p2_12p0",
+    "order_env_band_ratio_12p0_40p0",
+    "env_dominant_order"
+  ],
+  "best_params": {
+    "max_depth": null,
+    "min_samples_leaf": 1,
+    "n_estimators": 200
+  },
+  "cv_score_f1_macro": 0.9813221924545363,
+  "cv_folds_used": 3,
+  "train_samples": 3465,
+  "train_recordings": 30,
+  "target_sampling_rate_hz": 12000,
+  "preprocessing": {
+    "window_length": 2048,
+    "overlap": 0.5,
+    "nan_policy": "reject_window",
+    "drop_dc_offset": true,
+    "allow_resampling": true,
+    "lowpass_cutoff_hz": 5000.0
+  },
+  "features": {
+    "fft_window": "hann",
+    "kurtosis_fisher": true,
+    "kurtosis_bias": true,
+    "include_mean": false,
+    "frequency_bands_hz": [
+      [
+        0.0,
+        500.0
+      ],
+      [
+        500.0,
+        1500.0
+      ],
+      [
+        1500.0,
+        3000.0
+      ],
+      [
+        3000.0,
+        5000.0
+      ]
+    ],
+    "feature_set_name": "D_baseline_plus_order_norm",
+    "requires_rpm": true,
+    "requires_bearing_geometry": false,
+    "envelope_band_hz": [
+      3500.0,
+      4500.0
+    ],
+    "envelope_filter_order": 4,
+    "use_squared_envelope": false,
+    "slip_fraction": 0.03,
+    "min_tol_bins": 1.5,
+    "order_bands": [
+      [
+        0.2,
+        2.0
+      ],
+      [
+        2.0,
+        4.2
+      ],
+      [
+        4.2,
+        5.1
+      ],
+      [
+        5.1,
+        6.2
+      ],
+      [
+        6.2,
+        12.0
+      ],
+      [
+        12.0,
+        40.0
+      ]
+    ],
+    "band_selection_mode": "sk_train_only",
+    "training_bearing_model": null
+  },
+  "versions": {
+    "python": "3.14.4",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "scikit_learn": "1.10.0",
+    "joblib": "1.6.0"
+  },
+  "model_filename": "random_forest_protocol_a.joblib",
+  "model_sha256": "e0044994c196663966df2a1c3d4be0f7b63f75fb4e8519960113627898c34452"
+}

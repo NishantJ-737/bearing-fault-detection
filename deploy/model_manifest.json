@@ -1,0 +1,119 @@
+{
+  "manifest_version": 1,
+  "repository": "NishantJ-737/bearing-fault-detection",
+  "release_version": "0.2.0",
+  "description": "Pinned SHA-256 manifest for maintainer-controlled Streamlit Community Cloud model bundles. Do not load unpinned .joblib files in public deployments.",
+  "total_bytes": 1246534,
+  "models": [
+    {
+      "id": "v1_baseline_rf",
+      "group_label": "v1 Baseline",
+      "model_path": "deploy/models/v1_baseline/random_forest_protocol_a.joblib",
+      "meta_path": "deploy/models/v1_baseline/random_forest_protocol_a.meta.json",
+      "model_sha256": "fbea4ee938990c974cac0360f6acc060f3d5b53400feed0314ac24c102a6fd0d",
+      "meta_sha256": "b12bdcdea22ef2f37d4493d34be89b53e879b4f03cdd9b7db69a130df35fe3ef",
+      "model_bytes": 310554,
+      "meta_bytes": 1933,
+      "schema_version": 1,
+      "model_name": "random_forest",
+      "feature_set_name": "A_baseline_22",
+      "n_features": 22,
+      "protocol_name": "protocol_a_test_load_3hp",
+      "trained_versions": {
+        "python": "3.14.4",
+        "numpy": "2.5.5",
+        "scipy": "1.18.1",
+        "scikit_learn": "1.10.0",
+        "joblib": "1.6.0"
+      }
+    },
+    {
+      "id": "v1_baseline_svm",
+      "group_label": "v1 Baseline",
+      "model_path": "deploy/models/v1_baseline/svm_rbf_protocol_a.joblib",
+      "meta_path": "deploy/models/v1_baseline/svm_rbf_protocol_a.meta.json",
+      "model_sha256": "891060e1a403c0f91a7c194defc1998407945242cb4ac40ca03daf091e8bab3d",
+      "meta_sha256": "9052aa23d49af52ab7121f5c3553b0d652964489b1a50a5c412c1fe52309f234",
+      "model_bytes": 100528,
+      "meta_bytes": 1918,
+      "schema_version": 1,
+      "model_name": "svm_rbf",
+      "feature_set_name": "A_baseline_22",
+      "n_features": 22,
+      "protocol_name": "protocol_a_test_load_3hp",
+      "trained_versions": {
+        "python": "3.14.4",
+        "numpy": "2.5.5",
+        "scipy": "1.18.1",
+        "scikit_learn": "1.10.0",
+        "joblib": "1.6.0"
+      }
+    },
+    {
+      "id": "phase6_d_rf",
+      "group_label": "Phase 6",
+      "model_path": "deploy/models/phase6_d_order_norm/random_forest_protocol_a.joblib",
+      "meta_path": "deploy/models/phase6_d_order_norm/random_forest_protocol_a.meta.json",
+      "model_sha256": "e0044994c196663966df2a1c3d4be0f7b63f75fb4e8519960113627898c34452",
+      "meta_sha256": "3e8f2cda89c105dbe137354159d5cd186adde6c047c309529296a5719a2dbe72",
+      "model_bytes": 230941,
+      "meta_bytes": 2998,
+      "schema_version": 2,
+      "model_name": "random_forest",
+      "feature_set_name": "D_baseline_plus_order_norm",
+      "n_features": 33,
+      "protocol_name": "protocol_a_test_load_3hp__D_baseline_plus_order_norm",
+      "trained_versions": {
+        "python": "3.14.4",
+        "numpy": "2.5.5",
+        "scipy": "1.18.1",
+        "scikit_learn": "1.10.0",
+        "joblib": "1.6.0"
+      }
+    },
+    {
+      "id": "phase6_e_rf",
+      "group_label": "Phase 6",
+      "model_path": "deploy/models/phase6_e_scale_inv/random_forest_protocol_a.joblib",
+      "meta_path": "deploy/models/phase6_e_scale_inv/random_forest_protocol_a.meta.json",
+      "model_sha256": "366fcca68e03c3354ed8725d2da252f43aa87071c97be6a31bef7e73a788875f",
+      "meta_sha256": "471106784cf4803ae89e5de0e7ae955ba8295f197ae6e5d1188859fccf08262e",
+      "model_bytes": 326694,
+      "meta_bytes": 3648,
+      "schema_version": 2,
+      "model_name": "random_forest",
+      "feature_set_name": "E_scale_invariant_robust",
+      "n_features": 53,
+      "protocol_name": "protocol_a_test_load_3hp__E_scale_invariant_robust",
+      "trained_versions": {
+        "python": "3.14.4",
+        "numpy": "2.5.5",
+        "scipy": "1.18.1",
+        "scikit_learn": "1.10.0",
+        "joblib": "1.6.0"
+      }
+    },
+    {
+      "id": "phase6_e_svm",
+      "group_label": "Phase 6",
+      "model_path": "deploy/models/phase6_e_scale_inv/svm_rbf_protocol_a.joblib",
+      "meta_path": "deploy/models/phase6_e_scale_inv/svm_rbf_protocol_a.meta.json",
+      "model_sha256": "21dfae7078c72340c43369f9614a2096befb63a58e056da6a71da6cd3a38d9e3",
+      "meta_sha256": "d340cc431836343bfdc7a2a4622e36ec3962c71203f934a28ee2445344a19780",
+      "model_bytes": 263687,
+      "meta_bytes": 3633,
+      "schema_version": 2,
+      "model_name": "svm_rbf",
+      "feature_set_name": "E_scale_invariant_robust",
+      "n_features": 53,
+      "protocol_name": "protocol_a_test_load_3hp__E_scale_invariant_robust",
+      "trained_versions": {
+        "python": "3.14.4",
+        "numpy": "2.5.5",
+        "scipy": "1.18.1",
+        "scikit_learn": "1.10.0",
+        "joblib": "1.6.0"
+      }
+    }
+  ]
+}
