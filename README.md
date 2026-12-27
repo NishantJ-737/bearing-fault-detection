@@ -204,7 +204,11 @@ pytest -m "not real_data" --cov=bearing_fault_detection --cov-report=term-missin
 pytest --cov=bearing_fault_detection --cov-report=term-missing                      # Includes real CWRU smoke test
 ```
 
-Latest verified local execution (Python 3.14.4, Windows 11): **`99 passed, 0 failed`** (`3` expected sklearn `f_classif` warnings on a constant synthetic test feature), **`94.0%`** core module coverage excluding `ablation.py` (**`79%`** total across `3,229` statements), `pip check` clean, `ruff` clean, `mypy` clean on `22` files. Fresh-venv raw-data v1 reproduction matched **`42/42` split-model records (`metric_mismatches=0`)** and all extra diagnostics. *(Note: `pip-audit` reported `1` unpatched transitive advisory in `pillow 13.0.0`, `CVE-2026-137940`, unused `PIL.ImageMath` path. Remote GitHub Actions CI has not yet executed on GitHub.)*
+- **Current remote GitHub Actions CI ([run `52067457997`](https://github.com/NishantJ-737/bearing-fault-detection/actions/runs/52067457997), commit `9ac4b2d`):**
+  - `checks (ubuntu-latest, Python 3.12.16)`: **`success`** — `pip check`, `ruff`, `mypy` (`25` files), **`121 passed, 1 deselected, 3 warnings` in `49.15s` (`80%` total coverage across `3,943` statements)**.
+  - `checks (windows-latest, Python 3.12.10)`: **`success`** — `pip check`, `ruff`, `mypy` (`25` files), **`121 passed, 1 deselected, 3 warnings` in `70.72s` (`80%` total coverage across `3,943` statements)**.
+  - `dependency-audit` (`ubuntu-latest`, Python `3.12.16`, `continue-on-error: true`): **`failure`** (exit `1`) — sole finding is upstream-unpatched transitive `pillow 13.0.0` `CVE-2026-137940` (`GHSA-rr9w-vmjp-9cg9`; non-exploitable via `.mat/.csv/.npy` uploads, `PIL.ImageMath` unused).
+- **Historical local `v0.1.0` pre-release baseline (Windows 11, Python `3.14.4`):** **`99 passed, 0 failed`** (`3` expected sklearn `f_classif` warnings on a constant synthetic test feature), **`94.0%`** core module coverage excluding `ablation.py` (**`79%`** total across `3,229` statements), `pip check` clean, `ruff` clean, `mypy` clean on `22` files. Fresh-venv raw-data v1 reproduction matched **`42/42` split-model records (`metric_mismatches=0`)** and all extra diagnostics. *(Note: the 3 pytest warnings are expected sklearn `f_classif` divide-by-zero warnings on a constant synthetic test feature; `real_data` smoke test is deselected in CI because raw CWRU `.mat` files are not redistributed.)*
 
 See [docs/reproducibility.md](docs/reproducibility.md) for clean-checkout instructions and smoke-test commands.
 

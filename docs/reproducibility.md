@@ -8,9 +8,12 @@ Step-by-step instructions to verify, smoke-test, and reproduce both the v1 basel
 
 - **Declared Python requirement:** `>=3.10` (`pyproject.toml`, `ruff target-version = "py310"`).
 - **Mypy target:** `python_version = "3.12"` (required because `numpy 2.5` `.pyi` stubs use 3.12+ syntax under `mypy 1.x`).
-- **Actually verified locally:** Windows 11 (`win32`), **Python `3.14.4`** (see [../requirements-lock.txt](../requirements-lock.txt)).
-- **Configured in GitHub Actions (not yet executed remotely):** `ubuntu-latest` and `windows-latest`, Python `3.12`.
-- **Not executed locally:** Linux, macOS, and Python `3.10`, `3.11`, `3.12`, `3.13`.
+- **Historical local verification (`v0.1.0` baseline snapshot):** Windows 11 (`win32`), **Python `3.14.4`** (see [../requirements-lock.txt](../requirements-lock.txt); `99 passed`, `94.0%` core coverage, `42/42` raw-data v1 reproduction match).
+- **Current remote GitHub Actions CI ([run `52067457997`](https://github.com/NishantJ-737/bearing-fault-detection/actions/runs/52067457997), commit `9ac4b2d`):**
+  - `checks (ubuntu-latest, Python 3.12.16)`: **`success`** (`121 passed, 1 deselected, 3 warnings` in `49.15s`, `80%` coverage across `3,943` statements).
+  - `checks (windows-latest, Python 3.12.10)`: **`success`** (`121 passed, 1 deselected, 3 warnings` in `70.72s`, `80%` coverage across `3,943` statements).
+  - `dependency-audit` (`ubuntu-latest`, Python `3.12.16`, advisory): **`failure`** (exit `1`) — sole finding is unpatched transitive `pillow 13.0.0` `CVE-2026-137940` (`GHSA-rr9w-vmjp-9cg9`).
+- **Not executed (locally or in CI):** macOS and Python `3.10`, `3.11`, `3.13` (plus Linux and Python `3.12` locally).
 
 ---
 
