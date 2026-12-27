@@ -2,7 +2,7 @@
 
 A reproducible, leakage-audited classical machine learning benchmark for diagnosing rolling-element bearing faults from real **Case Western Reserve University (CWRU)** accelerometer recordings.
 
-**Release version:** `0.2.0` | **Code license:** MIT (raw CWRU data excluded; see [Licensing](#licensing--dataset-notice)) | **Cloud guide:** [docs/deployment.md](docs/deployment.md)
+**Release version:** `0.2.1` | **Code license:** MIT (raw CWRU data excluded; see [Licensing](#licensing--dataset-notice)) | **Cloud guide:** [docs/deployment.md](docs/deployment.md)
 
 ---
 
@@ -139,9 +139,9 @@ pip install -e ".[dev,demo]"
 streamlit run app.py
 ```
 
-- `requirements.txt` targets **Streamlit Community Cloud** (`Linux` / **Python `3.12`**, `scikit-learn==1.10.0`, `joblib==1.6.0`, `streamlit>=1.40,<2.0`, `-e .`).
+- `requirements.txt` targets **Streamlit Community Cloud** (`Linux` / **Python `3.12`**, `scikit-learn==1.10.0`, `joblib==1.6.0`, `streamlit>=1.50,<2.0`, `-e .`).
 - `requirements-lock.txt` is the Windows / Python `3.14.4` local dev snapshot (core + dev).
-- Advisory note: transitive `pillow==13.0.0` carries `CVE-2026-137940` (web advisory cites fix target `13.1.0`, while live PyPI JSON still served `13.0.0` as latest on `2026-12-27`; `PIL.ImageMath` is unused). See [docs/deployment_verification_report.md](docs/deployment_verification_report.md).
+- Advisory note: transitive `pillow==13.0.0` carries `CVE-2026-137940` (`GHSA-rr9w-vmjp-9cg9`, OSV `last_affected: 13.0.0`, NVD CVSS 4.0 `5.7 MEDIUM` local vector `AV:L`; fix target `13.1.0` not yet on PyPI as of `2026-12-27`). Not exploitable via the `.mat/.csv/.npy` upload endpoint (`PIL.ImageMath` unused). See [docs/deployment_verification_report.md](docs/deployment_verification_report.md).
 
 ### Run the Full Pipeline & Phase 6 Ablations
 ```powershell

@@ -124,3 +124,13 @@ Exported commit `3f93cb1` via `git archive --format=zip` into an isolated scratc
 4. Open `https://share.streamlit.io` → **Create app** → Repository `NishantJ-737/bearing-fault-detection`, Branch `main`, Main file path `app.py`, **Advanced settings → Python version `3.12`**, leave Secrets empty, click **Deploy!**.
 5. Execute the 6 post-deploy smoke checks in [deployment.md](deployment.md).
 6. Enable GitHub branch protection / 2FA on `NishantJ-737` so `deploy/model_manifest.json` and `deploy/models/` remain maintainer-controlled.
+
+---
+
+## 9. `v0.2.1` Pre-Publication Addendum (2026-12-27)
+
+- Fixed confidence-threshold rounding in `demo_service.py` (`0.699` now formats as `0.699 < 0.70`, never `0.70 < 0.70`).
+- Replaced all 7 deprecated `use_container_width=True` calls in `app.py` with `width="stretch"` and raised minimum Streamlit bound to `streamlit>=1.50,<2.0` in `pyproject.toml` and `requirements.txt`.
+- Rechecked `Pillow 13.0.0` `CVE-2026-137940` (`GHSA-rr9w-vmjp-9cg9`) against authoritative sources: OSV (`modified 2026-12-22`, `last_affected: 13.0.0`, no `fixed` version published), NVD (`CVSS 4.0 = 5.7 MEDIUM`, local vector `AV:L`, `Awaiting Analysis`), and live PyPI JSON (`13.0.0` latest; `13.1.0` not yet published). Confirmed non-exploitable via `.mat/.csv/.npy` uploads (`PIL.ImageMath` unused) — **not a deployment blocker**.
+- Full Git history scan: `0` forbidden files, `0` secret hits, `0` local path hits; largest blob `326,694 B`; `5/5` pinned manifest SHA-256 & byte lengths verified.
+- Post-edit checks: `pip check` clean, `ruff` clean, `mypy --no-incremental src app.py` clean (`25` files), `pytest tests/test_deployment_hardening.py tests/test_demo_app.py`: **`21 passed in 13.87s`**.

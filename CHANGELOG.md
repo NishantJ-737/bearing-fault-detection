@@ -3,6 +3,18 @@
 All notable changes to `bearing-fault-detection` are documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-27
+
+Patch release addressing minor UI warnings and updating authoritative dependency-advisory verification prior to public GitHub publication. Preserves `v0.1.0` and `v0.2.0` tags untouched.
+
+### Fixed
+- **Confidence-threshold rounding (`demo_service.py`):** Format low mean window confidence with 3 decimals (4 decimals when `>= 0.6995`) so values like `0.699` display as `(0.699 < 0.70)` rather than `(0.70 < 0.70)`.
+- **Deprecated Streamlit layout arg (`app.py`):** Replaced all 7 `use_container_width=True` calls with `width="stretch"` and raised minimum Streamlit version to `streamlit>=1.50,<2.0` in both `pyproject.toml` (`[demo]`) and `requirements.txt`.
+- **Tests:** Added `test_v021_confidence_rounding_and_no_deprecated_use_container_width` in `tests/test_deployment_hardening.py`.
+
+### Verified
+- Rechecked `Pillow 13.0.0` `CVE-2026-137940` (`GHSA-rr9w-vmjp-9cg9`) against OSV (`modified 2026-12-22`, `last_affected: 13.0.0`), NVD (`CVSS 4.0 = 5.7 MEDIUM`, local vector `AV:L`, `Awaiting Analysis`), and live PyPI JSON (`13.0.0` latest; `13.1.0` not yet published). Confirmed non-exploitable via the `.mat/.csv/.npy` upload path (`PIL.ImageMath` unused).
+
 ## [0.2.0] - 2026-12-27
 
 Prepared `bearing-fault-detection` for public deployment on **Streamlit Community Cloud** (`NishantJ-737/bearing-fault-detection`, Python `3.12`) with pinned maintainer-controlled model artifacts, clearly labeled synthetic demonstration signals, hardened upload preflights, and clean-checkout verification. Preserves `v0.1.0` tag and all historical experimental results untouched.

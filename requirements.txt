@@ -2,8 +2,9 @@
 # For local development + tests, install via: pip install -e ".[dev,demo]"
 # For the exact Windows / Python 3.14.4 dev snapshot, see requirements-lock.txt.
 # Note: scikit-learn and joblib are pinned to match the serialized deploy/models/*.joblib bundles.
-# Advisory note: Pillow 13.0.0 carries CVE-2026-137940 (fix target 13.1.0 not yet on PyPI);
-# PIL.ImageMath is not called by this repository. See docs/deployment_verification_report.md.
+# Advisory note: Pillow 13.0.0 carries CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9, OSV last_affected=13.0.0,
+# CVSS 4.0 5.7 MEDIUM, local vector AV:L; fix target 13.1.0 not yet published on PyPI as of 2026-12-27).
+# Not exploitable via upload endpoint (only .mat/.csv/.npy accepted; PIL.ImageMath unused).
 numpy>=2.0,<3.0
 scipy>=1.14,<2.0
 scikit-learn==1.10.0
@@ -12,5 +13,5 @@ matplotlib>=3.9,<4.0
 PyYAML>=6.0,<7.0
 requests>=2.31,<3.0
 joblib==1.6.0
-streamlit>=1.40,<2.0
+streamlit>=1.50,<2.0
 -e .

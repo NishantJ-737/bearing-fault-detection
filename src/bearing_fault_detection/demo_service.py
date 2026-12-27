@@ -908,8 +908,9 @@ def _run_analysis_on_recording(
         win_df_data["max_prob"] = np.round(np.max(probs, axis=1), 4)
         mean_max_conf = float(np.mean(np.max(probs, axis=1)))
         if mean_max_conf < 0.70:
+            conf_str = f"{mean_max_conf:.4f}" if mean_max_conf >= 0.6995 else f"{mean_max_conf:.3f}"
             warnings_list.append(
-                f"Low mean window confidence ({mean_max_conf:.2f} < 0.70); treat prediction as uncertain or possible OOD."
+                f"Low mean window confidence ({conf_str} < 0.70); treat prediction as uncertain or possible OOD."
             )
     else:
         predicted_label = sorted(vote_counts.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]

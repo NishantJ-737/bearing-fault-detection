@@ -240,3 +240,18 @@ def test_streamlit_clears_stale_result_on_input_change() -> None:
     assert not at.exception
     assert not any("Predicted Condition" in m.label for m in at.metric)
     assert any("changed" in info.value.lower() for info in at.info)
+
+
+def test_v021_confidence_rounding_and_no_deprecated_use_container_width() -> None:
+    """0.699 confidence must never print as '0.70 < 0.70'; app.py uses width='stretch'."""
+    app_src = (REPO_ROOT / "app.py").read_text(encoding="utf-8")
+    assert "use_container_width" not in app_src
+
+    options, errors = load_deployment_models(REPO_ROOT)
+    assert errors == []
+    e_rf = next(o for o in options if o.manifest_id == "phase6_e_rf")
+    res = run_synthetic_demo_analysis("synthetic_inner_race_bpfi", e_rf)
+    low_conf = [w for w in res.warnings if "Low mean window confidence" in w]
+    assert low_conf, "Expected low-confidence warning for synthetic_inner_race_bpfi (~0.699)"
+    assert "(0.70 < 0.70)" not in low_conf[0]
+    assert "(0.69" in low_conf[0]

@@ -1,6 +1,6 @@
 # Streamlit Community Cloud Deployment Guide
 
-Deployment target: **`https://github.com/NishantJ-737/bearing-fault-detection`** (branch `main`, entry point **`app.py`**, release **`v0.2.0`**).
+Deployment target: **`https://github.com/NishantJ-737/bearing-fault-detection`** (branch `main`, entry point **`app.py`**, release **`v0.2.1`**).
 
 > **Experimental Prototype Notice:** This dashboard is a laboratory research demonstration trained on single-rig CWRU data. It is **NOT an industrial safety or condition-monitoring system**.
 
@@ -43,7 +43,7 @@ Create an empty public (or private) repository named **`bearing-fault-detection`
 ```powershell
 git remote add origin https://github.com/NishantJ-737/bearing-fault-detection.git
 git push -u origin main
-git push origin v0.1.0 v0.2.0
+git push origin v0.1.0 v0.2.0 v0.2.1
 ```
 
 ### Step 2 — Deploy on Streamlit Community Cloud
@@ -78,7 +78,7 @@ git push origin v0.1.0 v0.2.0
   - `.npy` header inspected without allocation; object-dtype `.npy` refused.
   - Max **`1,000,000` samples** and **`50` CSV columns** per upload.
 - **Privacy & concurrency:** Uploaded files run inside isolated `tempfile.TemporaryDirectory()` blocks, are never logged or saved to persistent storage, and are never used for training. Plots use Matplotlib's OO `Figure` API (no global `pyplot` state).
-- **Known dependency advisory:** `Pillow 13.0.0` (transitive dependency of `matplotlib`) carries `CVE-2026-137940` (`PIL.ImageMath` integer overflow on crafted mode-`I` TIFFs). Web advisory records cite `13.1.0` as the fix target, but live PyPI JSON only served `13.0.0` as latest on `2026-12-27`. This repository never calls `PIL.ImageMath` or decodes untrusted TIFFs.
+- **Known dependency advisory:** `Pillow 13.0.0` (transitive dependency of `matplotlib`) carries `CVE-2026-137940` (`GHSA-rr9w-vmjp-9cg9`; OSV `modified 2026-12-22`, `last_affected: 13.0.0`; NVD CVSS 4.0 `5.7 MEDIUM`, local vector `AV:L`, `Awaiting Analysis`). Fix target `13.1.0` was not yet published on PyPI as of `2026-12-27`. Not exploitable via the `.mat/.csv/.npy` upload path (`PIL.ImageMath` unused).
 
 ---
 

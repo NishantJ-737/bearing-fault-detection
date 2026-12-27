@@ -232,21 +232,21 @@ def _render_prediction_tab(res: DemoAnalysisResult) -> None:
         data=build_prediction_report_json(res),
         file_name=f"{stem}_prediction_report.json",
         mime="application/json",
-        use_container_width=True,
+        width="stretch",
     )
     dl2.download_button(
         label="Download Markdown",
         data=build_prediction_report_markdown(res),
         file_name=f"{stem}_prediction_report.md",
         mime="text/markdown",
-        use_container_width=True,
+        width="stretch",
     )
 
     st.markdown("**Window-Level Predictions**")
     fig_w = _plot_window_probs(res.windows_df)
     if fig_w is not None:
         st.pyplot(fig_w)
-    st.dataframe(res.windows_df, use_container_width=True, height=280)
+    st.dataframe(res.windows_df, width="stretch", height=280)
 
 
 def _render_signals_tab(res: DemoAnalysisResult) -> None:
@@ -306,7 +306,7 @@ def _render_signals_tab(res: DemoAnalysisResult) -> None:
         )
 
     st.markdown(f"**Extracted Feature Summary ({len(res.feature_summary_df)} features across {res.window_count} windows)**")
-    st.dataframe(res.feature_summary_df, use_container_width=True, height=300)
+    st.dataframe(res.feature_summary_df, width="stretch", height=300)
 
 
 def _render_benchmarks_tab() -> None:
@@ -332,14 +332,14 @@ def _render_benchmarks_tab() -> None:
             )
             if c in v1_df.columns
         ]
-        st.dataframe(v1_df.loc[:, compact_cols], use_container_width=True, height=260)
+        st.dataframe(v1_df.loc[:, compact_cols], width="stretch", height=260)
     else:
         st.info("`reports/model_comparison.csv` not found.")
 
     p6_df = tables["phase6_ablation_b"]
     if p6_df is not None:
         st.subheader("Phase 6 Controlled Ablations — 12-Fold Protocol B (Development Benchmark)")
-        st.dataframe(p6_df, use_container_width=True, height=280)
+        st.dataframe(p6_df, width="stretch", height=280)
     else:
         st.info("`reports/phase6/ablation_protocol_b_summary.csv` not found.")
 
@@ -577,7 +577,7 @@ def main() -> None:
                 geom_obj = presets[geom_choice]
                 geom_sig = ("preset", geom_choice)
 
-        run_clicked = st.button("Run Analysis", type="primary", use_container_width=True)
+        run_clicked = st.button("Run Analysis", type="primary", width="stretch")
 
     # Clear stale results whenever any model/input/parameter selection changes.
     current_selection_key = (
