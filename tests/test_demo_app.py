@@ -218,7 +218,12 @@ def test_streamlit_apptest_renders_and_exercises_workflows() -> None:
     # Default model is v1 Baseline (A_baseline_22) -> RPM/geometry inputs MUST be hidden!
     assert len([n for n in at.number_input if "RPM" in n.label]) == 0
 
-    # Run analysis on bundled example recording
+    # Select offline Synthetic Demo when local CWRU .mat files are absent (CI-safe)
+    src_r0 = [r for r in at.radio if r.label == "Input Source"][0]
+    if "Local CWRU Example" not in src_r0.options:
+        src_r0.set_value("Synthetic Demo").run()
+
+    # Run analysis on selected example/synthetic recording
     run_btn = [b for b in at.button if b.label == "Run Analysis"][0]
     run_btn.click().run()
     assert not at.exception

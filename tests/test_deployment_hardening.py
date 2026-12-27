@@ -229,6 +229,10 @@ def test_streamlit_clears_stale_result_on_input_change() -> None:
     at = st_testing.AppTest.from_file(str(app_path), default_timeout=30)
     at.run()
     assert not at.exception
+    # Select offline Synthetic Demo when local CWRU .mat files are absent (CI-safe)
+    src_r = [r for r in at.radio if r.label == "Input Source"][0]
+    if "Local CWRU Example" not in src_r.options:
+        src_r.set_value("Synthetic Demo").run()
     # Run once
     [b for b in at.button if b.label == "Run Analysis"][0].click().run()
     assert not at.exception
