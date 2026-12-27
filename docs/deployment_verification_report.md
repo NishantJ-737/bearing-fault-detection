@@ -134,3 +134,41 @@ Exported commit `3f93cb1` via `git archive --format=zip` into an isolated scratc
 - Rechecked `Pillow 13.0.0` `CVE-2026-137940` (`GHSA-rr9w-vmjp-9cg9`) against authoritative sources: OSV (`modified 2026-12-22`, `last_affected: 13.0.0`, no `fixed` version published), NVD (`CVSS 4.0 = 5.7 MEDIUM`, local vector `AV:L`, `Awaiting Analysis`), and live PyPI JSON (`13.0.0` latest; `13.1.0` not yet published). Confirmed non-exploitable via `.mat/.csv/.npy` uploads (`PIL.ImageMath` unused) — **not a deployment blocker**.
 - Full Git history scan: `0` forbidden files, `0` secret hits, `0` local path hits; largest blob `326,694 B`; `5/5` pinned manifest SHA-256 & byte lengths verified.
 - Post-edit checks: `pip check` clean, `ruff` clean, `mypy --no-incremental src app.py` clean (`25` files), `pytest tests/test_deployment_hardening.py tests/test_demo_app.py`: **`21 passed in 13.87s`**.
+
+---
+
+## 10. Remote GitHub Actions CI & `pip-audit` Verification (`2026-12-27`)
+
+- **Published repository:** `https://github.com/NishantJ-737/bearing-fault-detection`
+- **Latest release:** `https://github.com/NishantJ-737/bearing-fault-detection/releases/tag/v0.2.1` (`0849040`)
+- **Inspected run:** `https://github.com/NishantJ-737/bearing-fault-detection/actions/runs/52035062950` (`0849040c322804b1e9edde49c68af8d98edc41eb`, workflow conclusion `success` due to pre-existing `continue-on-error: true` on `dependency-audit`).
+
+### Job Results (`run 52035062950`)
+| Job | Environment | Duration | Status | Details |
+|---|---|---:|---|---|
+| `checks (ubuntu-latest, 3.12)` | Ubuntu `26.04.1 LTS`, Python `3.12.16` | `1m40s` | **`success`** | `pip check`, `ruff`, `mypy` (`25` files), `pytest`: **`118 passed, 1 skipped, 1 deselected, 3 warnings` (`79%` coverage)** |
+| `checks (windows-latest, 3.12)` | Windows, Python `3.12.10` | `3m07s` | **`success`** | `pip check`, `ruff`, `mypy` (`25` files), `pytest`: **`118 passed, 1 skipped, 1 deselected, 3 warnings` (`79%` coverage)** |
+| `dependency-audit` | Ubuntu `26.04.1 LTS`, Python `3.12.16` | `39s` | **`failure`** | `pip-audit --desc on` exited **`1`** on **1 known vulnerability** (`pillow 13.0.0`, `CVE-2026-137940`, no fix published) |
+
+*(The single skipped test in `run 52035062950` was `test_streamlit_apptest_renders_and_exercises_workflows`, which checked `artifacts/models/` instead of `deploy/model_manifest.json`; fixed on `main` so both Ubuntu & Windows CI execute all `119` non-`real_data` tests.)*
+
+### Exact `dependency-audit` Failure Analysis
+- **Failing command:** `pip-audit --desc on` (`pip-audit 2.10.1`), exit code **`1`**.
+- **Vulnerability DB status:** No network/API failures; local editable `bearing-fault-detection 0.2.1` skipped (not on PyPI).
+- **Finding (`1` package, `1` vulnerability; all `62` other installed runtime + Streamlit + transitive dependencies clean):**
+  - **Package / Version:** `pillow 13.0.0` (direct requirement of **both** `matplotlib 3.11.2` and `streamlit 1.69.0`).
+  - **ID / Alias:** `CVE-2026-137940` / `GHSA-rr9w-vmjp-9cg9` (OSV `last_affected: 13.0.0`, modified `2026-12-22`; NVD `CVSS 4.0 = 5.7 MEDIUM`, `AV:L`, `Awaiting Analysis`).
+  - **Fix versions available:** **None** — verified live `2026-12-27` that **`13.0.0`** (published `2026-10-16`) is the latest release on **both** PyPI and `python-pillow/Pillow/releases`.
+  - **Cause:** `DIV_I` (`src/_imagingmath.c:86`) and `MOD_I` (`src/_imagingmath.c:89`) check only `v2 != 0`, allowing `INT32_MIN / -1` or `% -1` to raise `SIGFPE` if `PIL.ImageMath` runs on a crafted mode-`I` TIFF.
+- **Why not removed, downgraded, or suppressed:**
+  - Cannot remove `pillow` without removing both Matplotlib plots and Streamlit itself.
+  - Downgrading does not fix it (OSV lists `0` through `13.0.0` affected).
+  - Did **not** add `--ignore-vuln` or remove the audit job; the red cross on `dependency-audit` remains intentionally visible until `Pillow 13.1.0` publishes to PyPI.
+- **Exposure & mitigation for public upload-enabled dashboard:**
+  - **Non-exploitable via uploads:** `0` references to `PIL`, `ImageMath`, `.tif`, or `.tiff` exist in `app.py` or `src/`. `validate_upload_bytes()` unconditionally rejects image/TIFF extensions (allowing only `.mat`, `.csv`, `.npy`).
+  - **Action when upstream ships:** Upgrade `pillow` once `13.1.0` appears on PyPI (re-run `pip-audit` — CI will turn green automatically).
+- **Model parity verified (`108.mat`, `119` windows, all 5 pinned SHA-256 matched `artifacts/` verbatim):**
+  `v1_baseline_rf` `InnerRace (0.4990)`, `v1_baseline_svm` `InnerRace (0.9883)`, `phase6_d_rf` `InnerRace (0.8838)`, `phase6_e_rf` `InnerRace (0.9182)`, `phase6_e_svm` `InnerRace (0.9993)`.
+
+### Verdict (After Remote CI Verification)
+**`READY FOR PUBLIC DEPLOYMENT`** — Ubuntu `3.12` and Windows `3.12` CI checks pass, pinned artifact integrity and upload hardening pass, and the sole `dependency-audit` finding (`pillow 13.0.0`, `CVE-2026-137940`) is upstream-unpatched and unreachable through this application's upload path.

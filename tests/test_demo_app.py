@@ -207,8 +207,8 @@ def test_streamlit_apptest_renders_and_exercises_workflows() -> None:
     """Exercise the real Streamlit app via AppTest when optional [demo] extra is installed."""
     st_testing = pytest.importorskip("streamlit.testing.v1")
     app_path = Path(__file__).resolve().parent.parent / "app.py"
-    if not (app_path.parent / "artifacts" / "models" / "random_forest_protocol_a.joblib").exists():
-        pytest.skip("Local trusted model artifacts not present.")
+    if not (app_path.parent / "deploy" / "model_manifest.json").exists():
+        pytest.skip("Pinned deployment manifest not present.")
 
     at = st_testing.AppTest.from_file(str(app_path), default_timeout=30)
     at.run()
