@@ -5,6 +5,10 @@ Signals generated here are MATHEMATICAL SIMULATIONS (damped resonance impulse tr
 plus Gaussian noise). They are NOT real Case Western Reserve University (CWRU)
 experimental recordings and must NEVER be presented as experimental measurements or
 used to claim diagnostic accuracy.
+
+Intended class labels are retained strictly to let the UI explain distribution-shift
+disagreements transparently — never passed into any model and never tuned to maximize
+classifier agreement.
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ class SyntheticDemoSignal:
 
     demo_id: str
     label: str
+    intended_class: str
     sampling_rate_hz: int
     sensor_channel: str
     rpm: float
@@ -35,31 +40,34 @@ class SyntheticDemoSignal:
 SYNTHETIC_DEMO_CATALOG: tuple[SyntheticDemoSignal, ...] = (
     SyntheticDemoSignal(
         demo_id="synthetic_healthy_1750rpm",
-        label="[SYNTHETIC DEMO] Healthy Baseline (~1750 RPM — NOT real CWRU)",
+        label="[SYNTHETIC — NOT real CWRU] Healthy (1750 RPM)",
+        intended_class="Normal",
         sampling_rate_hz=12000,
         sensor_channel="DE",
         rpm=1750.0,
         bearing_model="SKF_6205_2RS_DE",
         description=(
-            "SYNTHETIC simulation: low-amplitude shaft rotation sinusoids + Gaussian noise. "
-            "NOT real CWRU experimental data."
+            "SYNTHETIC simulation: low-amplitude shaft rotation sinusoids + white Gaussian noise. "
+            "NOT real CWRU data (higher spectral entropy than real housing baselines)."
         ),
     ),
     SyntheticDemoSignal(
         demo_id="synthetic_outer_race_bpfo",
-        label="[SYNTHETIC DEMO] Simulated Outer-Race Impulses (BPFO≈104.6 Hz — NOT real CWRU)",
+        label="[SYNTHETIC — NOT real CWRU] Outer-Race (BPFO≈104.6 Hz)",
+        intended_class="OuterRace",
         sampling_rate_hz=12000,
         sensor_channel="DE",
         rpm=1750.0,
         bearing_model="SKF_6205_2RS_DE",
         description=(
-            "SYNTHETIC simulation: periodic 4.0 kHz damped housing-resonance pulses at SKF 6205 "
+            "SYNTHETIC simulation: periodic 4.0 kHz damped resonance pulses at SKF 6205 "
             "BPFO (~104.6 Hz). NOT real CWRU experimental data."
         ),
     ),
     SyntheticDemoSignal(
         demo_id="synthetic_inner_race_bpfi",
-        label="[SYNTHETIC DEMO] Simulated Inner-Race Impulses (BPFI≈157.9 Hz — NOT real CWRU)",
+        label="[SYNTHETIC — NOT real CWRU] Inner-Race (BPFI≈157.9 Hz)",
+        intended_class="InnerRace",
         sampling_rate_hz=12000,
         sensor_channel="DE",
         rpm=1750.0,
@@ -71,7 +79,8 @@ SYNTHETIC_DEMO_CATALOG: tuple[SyntheticDemoSignal, ...] = (
     ),
     SyntheticDemoSignal(
         demo_id="synthetic_ball_2xbsf",
-        label="[SYNTHETIC DEMO] Simulated Ball-Spin Impulses (2xBSF≈137.5 Hz — NOT real CWRU)",
+        label="[SYNTHETIC — NOT real CWRU] Ball-Spin (2xBSF≈137.5 Hz)",
+        intended_class="Ball",
         sampling_rate_hz=12000,
         sensor_channel="DE",
         rpm=1750.0,

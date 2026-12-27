@@ -24,6 +24,8 @@ import json
 import logging
 import struct
 import tempfile
+import urllib.parse
+import uuid
 import zlib
 from collections import Counter
 from dataclasses import dataclass
@@ -33,6 +35,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import requests
 import sklearn
 
 from bearing_fault_detection.cwru_catalog import build_cwru_catalog
@@ -75,6 +78,7 @@ from bearing_fault_detection.synthetic_demo import (
 logger = logging.getLogger(__name__)
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB upload cap
+MAX_OFFICIAL_FETCH_BYTES = 12 * 1024 * 1024  # 12 MB cap for single official CWRU .mat fetch
 MAX_MAT_EXPANDED_BYTES = 128 * 1024 * 1024  # 128 MB post-decompression cap
 MAX_SAMPLES = 1_000_000  # ~83 s at 12 kHz, ~20 s at 48 kHz
 MAX_CSV_COLUMNS = 50
@@ -84,13 +88,163 @@ ALLOWED_UPLOAD_EXTENSIONS = frozenset({".mat", ".csv", ".npy"})
 BLOCKED_MODEL_EXTENSIONS = frozenset({".pkl", ".pickle", ".joblib", ".pt", ".pth", ".h5", ".onnx"})
 DEPLOY_MANIFEST_REL = Path("deploy") / "model_manifest.json"
 DEPLOY_MODELS_REL = Path("deploy") / "models"
+OFFICIAL_CWRU_HOST = "engineering.case.edu"
 HDF5_MAGIC = b"\x89HDF\r\n\x1a\n"
 _MAT_MI_MATRIX = 14
 _MAT_MI_COMPRESSED = 15
 
+# Concise human-readable labels for narrow desktop/mobile sidebars (manifest ID kept in provenance).
+_SHORT_MODEL_LABELS: dict[str, str] = {
+    "v1_baseline_rf": "Baseline RF — Time+FFT (22 feat)",
+    "v1_baseline_svm": "Baseline SVM — Time+FFT (22 feat)",
+    "phase6_d_rf": "Phase 6D RF — +Order Norm (33 feat, RPM)",
+    "phase6_e_rf": "Phase 6E RF — Scale-Inv (53 feat, Rec.)",
+    "phase6_e_svm": "Phase 6E SVM — Scale-Inv (53 feat, OOD-prone)",
+}
+
+# Verified real CWRU primary-dataset class medians (post 5 kHz LP, data/processed/features.csv)
+# used purely for transparent distribution-shift diagnostics on synthetic demos (NEVER for prediction).
+REAL_CWRU_CLASS_MEDIANS: dict[str, dict[str, float]] = {
+    "Normal": {
+        "rms": 0.0564,
+        "kurtosis": -0.0424,
+        "fft_spectral_entropy": 0.6543,
+        "fft_dominant_freq_hz": 357.4,
+        "fft_band_ratio_3000_5000_hz": 0.3983,
+    },
+    "InnerRace": {
+        "rms": 0.2959,
+        "kurtosis": 4.6629,
+        "fft_spectral_entropy": 0.7100,
+        "fft_dominant_freq_hz": 2882.8,
+        "fft_band_ratio_3000_5000_hz": 0.4373,
+    },
+    "Ball": {
+        "rms": 0.1345,
+        "kurtosis": 0.2987,
+        "fft_spectral_entropy": 0.6791,
+        "fft_dominant_freq_hz": 3304.7,
+        "fft_band_ratio_3000_5000_hz": 0.7024,
+    },
+    "OuterRace": {
+        "rms": 0.5574,
+        "kurtosis": 4.7732,
+        "fft_spectral_entropy": 0.7002,
+        "fft_dominant_freq_hz": 3392.6,
+        "fft_band_ratio_3000_5000_hz": 0.7109,
+    },
+}
+
 SYNTHETIC_DEMO_WARNING = (
     "SYNTHETIC DEMONSTRATION SIGNAL — mathematically generated for pipeline illustration only. "
     "This is NOT a real CWRU experimental recording and does NOT represent diagnostic accuracy."
+)
+
+
+@dataclass(frozen=True)
+class OfficialCWRUExample:
+    """Metadata for one official CWRU recording fetched on demand (NOT redistributed in Git)."""
+
+    filename: str
+    label: str
+    url: str
+    expected_bytes: int
+    expected_sha256: str
+    sampling_rate_hz: int
+    sensor_channel: str
+    bearing_model: str
+    true_condition_note: str
+
+
+OFFICIAL_CWRU_EXAMPLES: tuple[OfficialCWRUExample, ...] = (
+    OfficialCWRUExample(
+        filename="100.mat",
+        label="Normal_3 — 100.mat (48 kHz DE, 7.4 MB)",
+        url="https://engineering.case.edu/sites/default/files/100.mat",
+        expected_bytes=7770624,
+        expected_sha256="88a5990cb541320e91505a1d72139e1993500ffe6e292a451011667f4138ca78",
+        sampling_rate_hz=48000,
+        sensor_channel="DE",
+        bearing_model="SKF_6205_2RS_DE",
+        true_condition_note="Real CWRU healthy baseline, 3 HP held-out load (embedded RPM ~1725).",
+    ),
+    OfficialCWRUExample(
+        filename="97.mat",
+        label="Normal_0 — 97.mat (48 kHz DE, 3.7 MB)",
+        url="https://engineering.case.edu/sites/default/files/97.mat",
+        expected_bytes=3903344,
+        expected_sha256="16bf48babcf1c7ac224bc1a81cd9eafdb27e42d5cf559761907e067e8eeadf3c",
+        sampling_rate_hz=48000,
+        sensor_channel="DE",
+        bearing_model="SKF_6205_2RS_DE",
+        true_condition_note="Real CWRU unloaded healthy baseline (hardest Normal case for v1 SVM).",
+    ),
+    OfficialCWRUExample(
+        filename="108.mat",
+        label="IR007_3 — 108.mat (12 kHz DE, 2.8 MB)",
+        url="https://engineering.case.edu/sites/default/files/108.mat",
+        expected_bytes=2950416,
+        expected_sha256="d415f0e65128bfa0b118c2051c988fb0dc6ce3e4c8aa45fdc5ad1d0967462e7d",
+        sampling_rate_hz=12000,
+        sensor_channel="DE",
+        bearing_model="SKF_6205_2RS_DE",
+        true_condition_note="Real CWRU 0.007\" Inner Race fault, 3 HP held-out (embedded RPM ~1721).",
+    ),
+    OfficialCWRUExample(
+        filename="121.mat",
+        label="B007_3 — 121.mat (12 kHz DE, 2.8 MB)",
+        url="https://engineering.case.edu/sites/default/files/121.mat",
+        expected_bytes=2917752,
+        expected_sha256="52f686e984ba8e9b04a047a57416271cdb322cee57ee105dce58926a24b966cb",
+        sampling_rate_hz=12000,
+        sensor_channel="DE",
+        bearing_model="SKF_6205_2RS_DE",
+        true_condition_note="Real CWRU 0.007\" Ball fault, 3 HP held-out load.",
+    ),
+    OfficialCWRUExample(
+        filename="133.mat",
+        label="OR007@6_3 — 133.mat (12 kHz DE, 2.8 MB)",
+        url="https://engineering.case.edu/sites/default/files/133.mat",
+        expected_bytes=2942112,
+        expected_sha256="53f076cb0d905cf46bffaee7736abce8224ffed777deed03c0c863d762a90c71",
+        sampling_rate_hz=12000,
+        sensor_channel="DE",
+        bearing_model="SKF_6205_2RS_DE",
+        true_condition_note="Real CWRU 0.007\" Outer Race @6:00, 3 HP held-out load.",
+    ),
+    OfficialCWRUExample(
+        filename="200.mat",
+        label="OR014@6_3 — 200.mat (hard case, 2.8 MB)",
+        url="https://engineering.case.edu/sites/default/files/200.mat",
+        expected_bytes=2928192,
+        expected_sha256="2526483d2701220a700df8e6c9db0c527641b0887225907f4096610dd7120f4b",
+        sampling_rate_hz=12000,
+        sensor_channel="DE",
+        bearing_model="SKF_6205_2RS_DE",
+        true_condition_note="Real CWRU 0.014\" Outer Race @6:00 (~0.094 g low-RMS hard case).",
+    ),
+    OfficialCWRUExample(
+        filename="278.mat",
+        label="FE_IR007_0 — 278.mat (SKF 6203, 2.8 MB)",
+        url="https://engineering.case.edu/sites/default/files/278.mat",
+        expected_bytes=2937304,
+        expected_sha256="1ad584953158dcdf4eb1ceba71dee781e5596163aad37a2619b0649213f9e3dd",
+        sampling_rate_hz=12000,
+        sensor_channel="FE",
+        bearing_model="SKF_6203_2RS_FE",
+        true_condition_note="Real CWRU 12k Fan-End SKF 6203-2RS Inner Race (cross-model shift).",
+    ),
+    OfficialCWRUExample(
+        filename="3001.mat",
+        label="IR028_0 — 3001.mat (NTN OOD, 0.9 MB)",
+        url="https://engineering.case.edu/sites/default/files/3001.mat",
+        expected_bytes=966608,
+        expected_sha256="2e7400f922b75888dbee1fc3ab8c7cd770822127aa97353b7b622de103e79d46",
+        sampling_rate_hz=12000,
+        sensor_channel="DE",
+        bearing_model="",
+        true_condition_note="Real CWRU NTN 0.028\" (pit depth 0.050\", unpublished geometry — OOD stress test).",
+    ),
 )
 
 
@@ -170,6 +324,10 @@ class DemoAnalysisResult:
     warnings: tuple[str, ...]
     generated_at_utc: str
     model_sha256: str
+    intended_label: str | None = None
+    disagreement_explanation: str | None = None
+    disagreement_details: tuple[str, ...] = ()
+    max_scaler_abs_z: float | None = None
 
 
 def _sha256_file(path: Path) -> str:
@@ -278,8 +436,11 @@ def _parse_model_option(
     lp_val = float(lp_raw) if lp_raw is not None else None
     model_name = str(meta.get("model_name", mpath.stem))
     sha = pinned_model_sha256 or str(meta.get("model_sha256", ""))
-    pin_tag = " [pinned]" if pinned_model_sha256 else ""
-    label = f"{group_label} | {fset} | {model_name} (v{sv}){pin_tag}"
+    if manifest_id and manifest_id in _SHORT_MODEL_LABELS:
+        label = _SHORT_MODEL_LABELS[manifest_id]
+    else:
+        pin_tag = " [pinned]" if pinned_model_sha256 else ""
+        label = f"{group_label} | {fset} | {model_name} (v{sv}){pin_tag}"
     return ModelOption(
         label=label,
         model_path=mpath,
@@ -407,6 +568,90 @@ def discover_trusted_models(repo_root: Path, *, require_manifest: bool = False) 
 def discover_synthetic_demo_signals() -> list[SyntheticDemoSignal]:
     """Return clearly labeled synthetic demonstration signals (NOT real CWRU data)."""
     return list(SYNTHETIC_DEMO_CATALOG)
+
+
+def discover_official_cwru_examples() -> list[OfficialCWRUExample]:
+    """Return allowlisted official CWRU recordings fetchable on demand (no Git redistribution)."""
+    return list(OFFICIAL_CWRU_EXAMPLES)
+
+
+def default_cwru_cache_dir() -> Path:
+    """Return an isolated temp cache directory outside the Git repository."""
+    return Path(tempfile.gettempdir()) / "bearing_fd_cwru_cache"
+
+
+def fetch_official_cwru_example(
+    filename: str,
+    *,
+    cache_dir: Path | None = None,
+    timeout_sec: int = 30,
+) -> tuple[OfficialCWRUExample, Path, bool]:
+    """Download one allowlisted official CWRU .mat file on explicit user request.
+
+    Verifies HTTPS host allowlist, max byte cap, exact expected byte length, and
+    exact pinned SHA-256 digest from committed repository manifests.
+    Returns (example_spec, local_path, was_cached).
+    """
+    spec_map = {ex.filename: ex for ex in OFFICIAL_CWRU_EXAMPLES}
+    if filename not in spec_map:
+        raise DemoValidationError(
+            f"Refusing '{filename}': not in the allowlisted official CWRU catalog."
+        )
+    spec = spec_map[filename]
+    parsed = urllib.parse.urlparse(spec.url)
+    if parsed.scheme != "https" or parsed.hostname != OFFICIAL_CWRU_HOST:
+        raise DemoValidationError(f"Refusing non-allowlisted CWRU URL: {spec.url}")
+
+    target_dir = cache_dir or default_cwru_cache_dir()
+    target_dir.mkdir(parents=True, exist_ok=True)
+    dest = target_dir / spec.filename
+    if dest.exists():
+        if dest.stat().st_size == spec.expected_bytes and _sha256_file(dest) == spec.expected_sha256:
+            return spec, dest, True
+        dest.unlink(missing_ok=True)
+
+    tmp = target_dir / f"{spec.filename}.{uuid.uuid4().hex}.tmp"
+    try:
+        try:
+            with requests.get(
+                spec.url,
+                timeout=timeout_sec,
+                stream=True,
+                headers={"User-Agent": "bearing-fault-detection-demo/0.2.2"},
+            ) as resp:
+                resp.raise_for_status()
+                downloaded = 0
+                digest = hashlib.sha256()
+                with tmp.open("wb") as fh:
+                    for chunk in resp.iter_content(chunk_size=65536):
+                        if not chunk:
+                            continue
+                        downloaded += len(chunk)
+                        if downloaded > MAX_OFFICIAL_FETCH_BYTES:
+                            raise DemoValidationError(
+                                f"Downloaded '{spec.filename}' exceeded the "
+                                f"{MAX_OFFICIAL_FETCH_BYTES // (1024 * 1024)} MB safety limit."
+                            )
+                        digest.update(chunk)
+                        fh.write(chunk)
+        except requests.RequestException as exc:
+            raise DemoValidationError(
+                f"Could not reach official CWRU server for '{spec.filename}' ({exc}). "
+                "Try again later, upload your own file, or run `bearing-fd download` locally."
+            ) from exc
+
+        actual_sha = digest.hexdigest()
+        if downloaded != spec.expected_bytes or actual_sha != spec.expected_sha256:
+            raise DemoValidationError(
+                f"Integrity check failed for '{spec.filename}' "
+                f"(size {downloaded} vs {spec.expected_bytes}, SHA-256 mismatch). File discarded."
+            )
+        validate_mat_decompression_bounds(tmp)
+        tmp.replace(dest)
+        return spec, dest, False
+    finally:
+        if tmp.exists():
+            tmp.unlink(missing_ok=True)
 
 
 def discover_example_recordings(repo_root: Path) -> list[ExampleRecording]:
@@ -719,6 +964,90 @@ def _check_cwru_catalog_guards(
     return warnings_list
 
 
+def _compute_scaler_shift_diagnostics(
+    estimator: Any,
+    feature_cols: list[str],
+    feature_means: pd.Series,
+) -> tuple[float | None, list[tuple[str, float, float, float]]]:
+    """Inspect fitted StandardScaler inside calibrated Pipeline to quantify OOD |z| shifts."""
+    cal_list = getattr(estimator, "calibrated_classifiers_", None)
+    if not cal_list:
+        return None, []
+    inner = getattr(cal_list[0], "estimator", None)
+    named_steps = getattr(inner, "named_steps", None)
+    if not isinstance(named_steps, dict) or "scaler" not in named_steps:
+        return None, []
+    scaler = named_steps["scaler"]
+    mean_ = getattr(scaler, "mean_", None)
+    scale_ = getattr(scaler, "scale_", None)
+    if mean_ is None or scale_ is None or len(mean_) != len(feature_cols):
+        return None, []
+    vals = feature_means.loc[feature_cols].to_numpy(dtype=np.float64)
+    safe_scale = np.where(np.asarray(scale_, dtype=np.float64) > 0.0, scale_, 1.0)
+    z_scores = (vals - np.asarray(mean_, dtype=np.float64)) / safe_scale
+    if not np.all(np.isfinite(z_scores)):
+        return None, []
+    ranked = sorted(
+        zip(feature_cols, z_scores, vals, mean_, strict=True),
+        key=lambda t: abs(float(t[1])),
+        reverse=True,
+    )
+    max_z = float(abs(ranked[0][1]))
+    top = [(fn, float(zv), float(vv), float(mv)) for fn, zv, vv, mv in ranked[:4]]
+    return max_z, top
+
+
+def explain_synthetic_disagreement(
+    *,
+    intended_label: str,
+    predicted_label: str,
+    model_name: str,
+    feature_means: pd.Series,
+    max_scaler_abs_z: float | None,
+    top_z_shifts: list[tuple[str, float, float, float]],
+) -> tuple[str | None, tuple[str, ...]]:
+    """Build a transparent, data-grounded explanation when a model disagrees with a synthetic demo."""
+    if predicted_label == intended_label:
+        return None, ()
+    details: list[str] = []
+    if max_scaler_abs_z is not None and top_z_shifts:
+        if model_name == "svm_rbf" and max_scaler_abs_z >= 6.0:
+            summary = (
+                f"Distribution shift caused RBF kernel collapse (max |z| = {max_scaler_abs_z:.1f} vs CWRU training data). "
+                "When features sit far from every support vector, exp(-γ‖x − x_sv‖²) → 0 and SVM falls back "
+                "to its constant bias intercept (predicting Ball at ~97.5% on Phase 6E SVM regardless of input)."
+            )
+        else:
+            summary = (
+                f"Synthetic-to-CWRU domain shift (max |z| = {max_scaler_abs_z:.1f}): this mathematical waveform "
+                f"differs structurally from real CWRU {intended_label} recordings."
+            )
+        for fn, zv, vv, mv in top_z_shifts[:3]:
+            details.append(f"Scaler shift `{fn}`: z = {zv:+.1f} (synthetic {vv:.4g} vs CWRU train mean {mv:.4g})")
+    else:
+        summary = (
+            f"Synthetic-to-CWRU domain shift: this mathematical waveform differs structurally from "
+            f"real CWRU {intended_label} recordings (e.g., idealized pulses and white-noise floor vs "
+            "real housing transmissibility and load-zone acoustics)."
+        )
+
+    ref = REAL_CWRU_CLASS_MEDIANS.get(intended_label)
+    if ref is not None:
+        for col, fmt, unit in (
+            ("rms", ".4f", " g"),
+            ("kurtosis", ".2f", ""),
+            ("fft_spectral_entropy", ".3f", ""),
+            ("fft_dominant_freq_hz", ".0f", " Hz"),
+        ):
+            if col in feature_means.index and col in ref:
+                sv = float(feature_means[col])
+                rv = float(ref[col])
+                details.append(
+                    f"`{col}`: synthetic {sv:{fmt}}{unit} vs real CWRU {intended_label} median {rv:{fmt}}{unit}"
+                )
+    return summary, tuple(details)
+
+
 def _run_analysis_on_recording(
     recording: RawRecording,
     model_option: ModelOption,
@@ -729,6 +1058,7 @@ def _run_analysis_on_recording(
     geometry: BearingGeometry | None,
     display_name: str,
     input_source: str,
+    intended_label: str | None = None,
 ) -> DemoAnalysisResult:
     """Shared verified inference execution path for files, uploads, and synthetic demos."""
     if recording.signal.size > MAX_SAMPLES:
@@ -957,6 +1287,20 @@ def _run_analysis_on_recording(
     feat_stats.columns = ["feature", "mean", "std", "min", "max"]
     feat_stats["std"] = feat_stats["std"].fillna(0.0)
 
+    feat_means = feat_stats.set_index("feature")["mean"]
+    max_z, top_z = _compute_scaler_shift_diagnostics(bundle.estimator, expected_cols, feat_means)
+    disagree_summary: str | None = None
+    disagree_details: tuple[str, ...] = ()
+    if input_source == "synthetic_demo" and intended_label is not None:
+        disagree_summary, disagree_details = explain_synthetic_disagreement(
+            intended_label=intended_label,
+            predicted_label=predicted_label,
+            model_name=model_option.model_name,
+            feature_means=feat_means,
+            max_scaler_abs_z=max_z,
+            top_z_shifts=top_z,
+        )
+
     raw_preview_len = min(recording.signal.size, max(4096, int(prep["window_length"]) * 2))
     return DemoAnalysisResult(
         input_name=shown_name,
@@ -988,6 +1332,10 @@ def _run_analysis_on_recording(
         warnings=tuple(warnings_list),
         generated_at_utc=datetime.now(timezone.utc).isoformat(),
         model_sha256=str(meta["model_sha256"]),
+        intended_label=intended_label,
+        disagreement_explanation=disagree_summary,
+        disagreement_details=disagree_details,
+        max_scaler_abs_z=max_z,
     )
 
 
@@ -1070,6 +1418,7 @@ def run_synthetic_demo_analysis(
         geometry=geom_use,
         display_name=f"{spec.demo_id} (SYNTHETIC — NOT real CWRU)",
         input_source="synthetic_demo",
+        intended_label=spec.intended_class,
     )
 
 
@@ -1135,10 +1484,14 @@ def build_prediction_report_json(result: DemoAnalysisResult) -> str:
         },
         "prediction": {
             "recording_level_label": result.predicted_label,
+            "intended_synthetic_label": result.intended_label,
             "mean_probabilities": result.mean_probabilities,
             "window_count": result.window_count,
             "rejected_window_count": result.rejected_window_count,
             "window_vote_counts": result.window_vote_counts,
+            "max_scaler_abs_z": round(result.max_scaler_abs_z, 3) if result.max_scaler_abs_z is not None else None,
+            "disagreement_explanation": result.disagreement_explanation,
+            "disagreement_details": list(result.disagreement_details),
         },
         "warnings": list(result.warnings),
         "feature_summary": result.feature_summary_df.round(6).to_dict(orient="records"),
@@ -1173,6 +1526,17 @@ def build_prediction_report_markdown(result: DemoAnalysisResult) -> str:
             "",
         ]
     )
+    if result.disagreement_explanation:
+        lines.extend(
+            [
+                "## Why the Model Disagreed with the Synthetic Pattern",
+                result.disagreement_explanation,
+                "",
+            ]
+        )
+        for item in result.disagreement_details:
+            lines.append(f"- {item}")
+        lines.append("")
     if result.warnings:
         lines.append("## Uncertainty & OOD Warnings")
         for w in result.warnings:

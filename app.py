@@ -11,6 +11,7 @@ SHA-256 pinning against deploy/model_manifest.json).
 from __future__ import annotations
 
 import hashlib
+import io
 from pathlib import Path
 
 import numpy as np
@@ -30,7 +31,9 @@ from bearing_fault_detection.demo_service import (
     build_prediction_report_json,
     build_prediction_report_markdown,
     discover_example_recordings,
+    discover_official_cwru_examples,
     discover_synthetic_demo_signals,
+    fetch_official_cwru_example,
     list_verified_geometries,
     load_deployment_models,
     load_experiment_comparison_tables,
@@ -55,7 +58,7 @@ def _apply_research_style() -> None:
     st.markdown(
         """
         <style>
-        .block-container { padding-top: 1.5rem; padding-bottom: 2rem; max-width: 1400px; }
+        .block-container { padding-top: 1.4rem; padding-bottom: 2rem; max-width: 1400px; }
         div[data-testid="stMetric"] {
             background-color: rgba(127, 127, 127, 0.08);
             border: 1px solid rgba(127, 127, 127, 0.28);
@@ -66,9 +69,24 @@ def _apply_research_style() -> None:
             background-color: rgba(217, 119, 6, 0.14);
             border-left: 4px solid #d97706;
             padding: 0.6rem 0.9rem;
-            margin-bottom: 1rem;
+            margin-bottom: 0.9rem;
             font-size: 0.9rem;
             color: inherit;
+        }
+        .synth-box {
+            background-color: rgba(59, 130, 246, 0.12);
+            border-left: 4px solid #2563eb;
+            padding: 0.6rem 0.9rem;
+            margin-bottom: 0.9rem;
+            font-size: 0.9rem;
+            color: inherit;
+        }
+        @media (max-width: 768px) {
+            .block-container { padding-top: 3.6rem; padding-left: 0.85rem; padding-right: 0.85rem; }
+            div[data-testid="stMetric"] { padding: 0.55rem 0.7rem; }
+            div[data-testid="stMetricValue"] { font-size: 1.25rem !important; }
+            .disclaimer-box, .synth-box { font-size: 0.83rem; padding: 0.5rem 0.7rem; }
+            button[data-baseweb="tab"] { font-size: 0.82rem; padding: 0.45rem 0.55rem; }
         }
         </style>
         """,
@@ -76,8 +94,19 @@ def _apply_research_style() -> None:
     )
 
 
-def _plot_waveform(sig: np.ndarray, fs: int, title: str, color: str) -> Figure:
-    """Thread-safe OO Matplotlib figure (no global pyplot state)."""
+def _figure_to_png_bytes(fig: Figure) -> bytes:
+    """Render an OO Matplotlib Figure directly to immutable PNG bytes and free memory.
+
+    Passing deterministic bytes to st.image avoids transient Streamlit MediaFileStorage
+    404 races when users switch models or inputs rapidly.
+    """
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=130, bbox_inches="tight", facecolor="white")
+    fig.clear()
+    return buf.getvalue()
+
+
+def _plot_waveform(sig: np.ndarray, fs: int, title: str, color: str) -> bytes:
     fig = Figure(figsize=(9.5, 2.5), facecolor="white")
     ax = fig.subplots()
     t_ms = (np.arange(sig.size) / float(fs)) * 1000.0
@@ -88,7 +117,7 @@ def _plot_waveform(sig: np.ndarray, fs: int, title: str, color: str) -> Figure:
     ax.tick_params(colors="#222222")
     ax.grid(alpha=0.25)
     fig.tight_layout()
-    return fig
+    return _figure_to_png_bytes(fig)
 
 
 def _plot_spectrum(
@@ -100,7 +129,7 @@ def _plot_spectrum(
     color: str = "#1565c0",
     char_freqs: dict[str, float] | None = None,
     x_min: float = 0.0,
-) -> Figure:
+) -> bytes:
     fig = Figure(figsize=(9.5, 2.8), facecolor="white")
     ax = fig.subplots()
     mask = (freqs >= x_min) & (freqs <= x_max)
@@ -123,10 +152,10 @@ def _plot_spectrum(
     ax.tick_params(colors="#222222")
     ax.grid(alpha=0.25)
     fig.tight_layout()
-    return fig
+    return _figure_to_png_bytes(fig)
 
 
-def _plot_probabilities(mean_probs: dict[str, float]) -> Figure:
+def _plot_probabilities(mean_probs: dict[str, float]) -> bytes:
     classes = list(mean_probs.keys())
     vals = [mean_probs[c] for c in classes]
     colors = [CLASS_COLORS.get(c, "#455a64") for c in classes]
@@ -149,10 +178,10 @@ def _plot_probabilities(mean_probs: dict[str, float]) -> Figure:
             color="#111111",
         )
     fig.tight_layout()
-    return fig
+    return _figure_to_png_bytes(fig)
 
 
-def _plot_window_probs(windows_df: pd.DataFrame) -> Figure | None:
+def _plot_window_probs(windows_df: pd.DataFrame) -> bytes | None:
     prob_cols = [c for c in windows_df.columns if c.startswith("prob_")]
     if not prob_cols:
         return None
@@ -170,7 +199,7 @@ def _plot_window_probs(windows_df: pd.DataFrame) -> Figure | None:
     ax.legend(loc="center right", fontsize=8, ncol=2)
     ax.grid(alpha=0.25)
     fig.tight_layout()
-    return fig
+    return _figure_to_png_bytes(fig)
 
 
 @st.cache_data(ttl=3600)
@@ -178,9 +207,21 @@ def _cached_benchmark_tables() -> dict[str, pd.DataFrame | None]:
     return load_experiment_comparison_tables(REPO_ROOT)
 
 
+@st.cache_data(ttl=3600)
+def _load_static_png_bytes(rel_path: str) -> bytes | None:
+    p = REPO_ROOT / rel_path
+    return p.read_bytes() if p.exists() else None
+
+
 def _render_prediction_tab(res: DemoAnalysisResult) -> None:
-    if res.input_source == "synthetic_demo":
-        st.warning(SYNTHETIC_DEMO_WARNING)
+    is_synth = res.input_source == "synthetic_demo"
+    if is_synth:
+        st.markdown(
+            f'<div class="synth-box"><strong>Pipeline Illustration Only (NOT Benchmark Evaluation):</strong> '
+            f"{SYNTHETIC_DEMO_WARNING} For verified real CWRU benchmark metrics, open the "
+            "<strong>Benchmark Results Comparison</strong> tab or select <strong>Real CWRU (Official Fetch)</strong>.</div>",
+            unsafe_allow_html=True,
+        )
 
     r1c1, r1c2 = st.columns(2)
     r1c1.metric("Predicted Condition", res.predicted_label)
@@ -189,8 +230,28 @@ def _render_prediction_tab(res: DemoAnalysisResult) -> None:
     else:
         r1c2.metric("Mean Top Probability", "N/A")
     r2c1, r2c2 = st.columns(2)
-    r2c1.metric("Windows Analyzed", f"{res.window_count} ({res.rejected_window_count} rej.)")
-    r2c2.metric("Sampling Rate", f"{res.input_sampling_rate_hz} → {res.target_sampling_rate_hz} Hz")
+    if is_synth and res.intended_label is not None:
+        is_match = res.predicted_label == res.intended_label
+        r2c1.metric(
+            "Intended Synthetic Pattern",
+            res.intended_label,
+            delta=("Match" if is_match else "Disagreement"),
+            delta_color=("normal" if is_match else "inverse"),
+        )
+    else:
+        r2c1.metric("Windows Analyzed", f"{res.window_count} ({res.rejected_window_count} rej.)")
+    if res.input_sampling_rate_hz == res.target_sampling_rate_hz:
+        fs_display = f"{res.target_sampling_rate_hz / 1000.0:g} kHz"
+    else:
+        fs_display = f"{res.input_sampling_rate_hz / 1000.0:g} → {res.target_sampling_rate_hz / 1000.0:g} kHz"
+    r2c2.metric("Sampling Rate", fs_display)
+
+    # Prominent honest explanation whenever a model disagrees with an intended synthetic pattern
+    if is_synth and res.disagreement_explanation:
+        with st.expander("Why did the model disagree with the intended synthetic pattern?", expanded=True):
+            st.error(res.disagreement_explanation)
+            for item in res.disagreement_details:
+                st.markdown(f"- {item}")
 
     for msg in res.warnings:
         if msg != SYNTHETIC_DEMO_WARNING:
@@ -199,7 +260,7 @@ def _render_prediction_tab(res: DemoAnalysisResult) -> None:
     col_left, col_right = st.columns([1.2, 1.0])
     with col_left:
         if res.mean_probabilities is not None:
-            st.pyplot(_plot_probabilities(res.mean_probabilities))
+            st.image(_plot_probabilities(res.mean_probabilities), width="stretch")
         else:
             st.info("Selected model does not expose calibrated probabilities.")
     with col_right:
@@ -208,7 +269,8 @@ def _render_prediction_tab(res: DemoAnalysisResult) -> None:
             {
                 "input_name": res.input_name,
                 "source": res.input_source,
-                "is_synthetic": res.input_source == "synthetic_demo",
+                "is_synthetic": is_synth,
+                "intended_synthetic_label": res.intended_label,
                 "sensor_channel": res.sensor_channel,
                 "resampled": res.resampled,
                 "rpm_used": res.rpm_used,
@@ -220,6 +282,7 @@ def _render_prediction_tab(res: DemoAnalysisResult) -> None:
                 "schema_version": res.model_option.schema_version,
                 "envelope_band_hz": list(res.envelope_band_hz) if res.envelope_band_hz else None,
                 "window_vote_counts": res.window_vote_counts,
+                "max_scaler_abs_z": round(res.max_scaler_abs_z, 2) if res.max_scaler_abs_z is not None else None,
                 "model_sha256_prefix": res.model_option.model_sha256_prefix,
             }
         )
@@ -242,10 +305,10 @@ def _render_prediction_tab(res: DemoAnalysisResult) -> None:
         width="stretch",
     )
 
-    st.markdown("**Window-Level Predictions**")
-    fig_w = _plot_window_probs(res.windows_df)
-    if fig_w is not None:
-        st.pyplot(fig_w)
+    st.markdown(f"**Window-Level Predictions ({res.window_count} windows, {res.rejected_window_count} rejected)**")
+    w_png = _plot_window_probs(res.windows_df)
+    if w_png is not None:
+        st.image(w_png, width="stretch")
     st.dataframe(res.windows_df, width="stretch", height=280)
 
 
@@ -254,41 +317,44 @@ def _render_signals_tab(res: DemoAnalysisResult) -> None:
         st.warning(SYNTHETIC_DEMO_WARNING)
 
     st.markdown("**Raw Vibration Waveform (Preview, Before Resampling / Filtering)**")
-    st.pyplot(
+    st.image(
         _plot_waveform(
             res.raw_signal_preview,
             res.input_sampling_rate_hz,
             f"Raw Signal — {res.input_name} ({res.raw_signal_preview.size} samples at {res.input_sampling_rate_hz} Hz)",
             "#37474f",
-        )
+        ),
+        width="stretch",
     )
 
     st.markdown("**Processed First Window (Resampled / Matched Low-Pass / DC-Removed)**")
-    st.pyplot(
+    st.image(
         _plot_waveform(
             res.processed_window_signal,
             res.target_sampling_rate_hz,
             f"Processed Window 0 ({res.processed_window_signal.size} samples at {res.target_sampling_rate_hz} Hz)",
             CLASS_COLORS.get(res.predicted_label, "#1565c0"),
-        )
+        ),
+        width="stretch",
     )
 
     st.markdown("**Single-Sided Hann FFT Spectrum (Processed Window 0)**")
-    st.pyplot(
+    st.image(
         _plot_spectrum(
             res.fft_freqs_hz[1:],
             res.fft_amp[1:],
             f"FFT Amplitude Spectrum (0–{res.target_sampling_rate_hz / 2:.0f} Hz, DC excluded)",
             x_max=float(res.target_sampling_rate_hz) / 2.0,
             color="#1565c0",
-        )
+        ),
+        width="stretch",
     )
 
     if res.envelope_freqs_hz is not None and res.envelope_amp is not None and res.envelope_band_hz is not None:
         st.markdown(
             f"**Hilbert Envelope Spectrum (Bandpass {int(res.envelope_band_hz[0])}–{int(res.envelope_band_hz[1])} Hz)**"
         )
-        st.pyplot(
+        st.image(
             _plot_spectrum(
                 res.envelope_freqs_hz[1:],
                 res.envelope_amp[1:],
@@ -297,12 +363,13 @@ def _render_signals_tab(res: DemoAnalysisResult) -> None:
                 x_max=400.0,
                 color="#ef6c00",
                 char_freqs=res.characteristic_freqs_hz,
-            )
+            ),
+            width="stretch",
         )
     else:
         st.info(
-            "Envelope spectrum is computed for physics/envelope models (Phase 6 D–E in cloud deployment). "
-            "Selected v1 baseline uses raw time + FFT features only."
+            "Envelope spectrum is computed for physics/envelope models (Phase 6D–6E). "
+            "Selected baseline uses raw time + FFT features only."
         )
 
     st.markdown(f"**Extracted Feature Summary ({len(res.feature_summary_df)} features across {res.window_count} windows)**")
@@ -310,9 +377,11 @@ def _render_signals_tab(res: DemoAnalysisResult) -> None:
 
 
 def _render_benchmarks_tab() -> None:
-    st.caption(
-        "All tables and charts below are loaded directly from committed repository outputs (`reports/` and `reports/phase6/`). "
-        "Protocol C is a deliberately leaky diagnostic contrast and must never be cited as genuine generalization accuracy."
+    st.info(
+        "**Real Laboratory CWRU Benchmark Evaluation:** All tables and figures below come verbatim from "
+        "committed experimental runs (`reports/` and `reports/phase6/`), **completely separate** from "
+        "the Synthetic Demo tab. Protocol C is a deliberately leaky diagnostic contrast and must never be "
+        "cited as genuine generalization accuracy."
     )
     tables = _cached_benchmark_tables()
     v1_df = tables["v1_comparison"]
@@ -343,21 +412,24 @@ def _render_benchmarks_tab() -> None:
     else:
         st.info("`reports/phase6/ablation_protocol_b_summary.csv` not found.")
 
-    fig_cols = st.columns(2)
-    p_comp = REPO_ROOT / "reports" / "figures" / "protocol_comparison.png"
-    p_ab = REPO_ROOT / "reports" / "phase6" / "figures" / "ablation_protocol_b_comparison.png"
-    if p_comp.exists():
-        fig_cols[0].image(str(p_comp), caption="Baseline: Leaky Random (C) vs Unseen Load (A) vs Unseen Size (B)")
-    if p_ab.exists():
-        fig_cols[1].image(str(p_ab), caption="Phase 6 A–F Ablation on 12-Fold Protocol B")
-
-    fig_cols2 = st.columns(2)
-    p_env = REPO_ROOT / "reports" / "phase6" / "figures" / "envelope_spectrum_comparison.png"
-    p_pert = REPO_ROOT / "reports" / "phase6" / "figures" / "perturbation_sensitivity.png"
-    if p_env.exists():
-        fig_cols2[0].image(str(p_env), caption="Representative CWRU Bandpass Hilbert Envelope Spectra")
-    if p_pert.exists():
-        fig_cols2[1].image(str(p_pert), caption="Amplitude Gain & RPM Error Sensitivity (Protocol A 3 HP)")
+    fig_pairs = [
+        (
+            ("reports/figures/protocol_comparison.png", "Baseline: Leaky Random (C) vs Unseen Load (A) vs Unseen Size (B)"),
+            ("reports/phase6/figures/ablation_protocol_b_comparison.png", "Phase 6 A–F Ablation on 12-Fold Protocol B"),
+        ),
+        (
+            ("reports/phase6/figures/envelope_spectrum_comparison.png", "Representative CWRU Bandpass Hilbert Envelope Spectra"),
+            ("reports/phase6/figures/perturbation_sensitivity.png", "Amplitude Gain & RPM Error Sensitivity (Protocol A 3 HP)"),
+        ),
+    ]
+    for left, right in fig_pairs:
+        c1, c2 = st.columns(2)
+        b1 = _load_static_png_bytes(left[0])
+        b2 = _load_static_png_bytes(right[0])
+        if b1 is not None:
+            c1.image(b1, caption=left[1], width="stretch")
+        if b2 is not None:
+            c2.image(b2, caption=right[1], width="stretch")
 
 
 def main() -> None:
@@ -372,16 +444,18 @@ def main() -> None:
         '<div class="disclaimer-box"><strong>Experimental Research Prototype:</strong> '
         "Trained on single-rig laboratory CWRU vibration recordings. This application is "
         "<strong>NOT an industrial safety or condition-monitoring system</strong>. "
-        "Model predictions degrade under unseen fault geometries, off-center loads, and cross-hardware shifts.</div>",
+        "Predictions degrade under unseen fault geometries, off-center loads, cross-hardware shifts, "
+        "and synthetic-to-real distribution shift.</div>",
         unsafe_allow_html=True,
     )
 
     models, model_errors = load_deployment_models(REPO_ROOT)
     examples = discover_example_recordings(REPO_ROOT)
+    official_examples = discover_official_cwru_examples()
     synth_demos = discover_synthetic_demo_signals()
 
     with st.sidebar:
-        st.header("1. Pinned Repository Model")
+        st.header("1. Model")
         if model_errors:
             for err in model_errors:
                 st.warning(f"Integrity check skipped artifact — {err}")
@@ -392,10 +466,6 @@ def main() -> None:
             )
             st.stop()
 
-        st.caption(
-            "Only maintainer-controlled bundles matching pinned SHA-256 digests in `deploy/model_manifest.json` "
-            "are loaded. Model uploads are disabled for security."
-        )
         model_idx = st.selectbox(
             "Select Model Bundle",
             options=list(range(len(models))),
@@ -404,8 +474,8 @@ def main() -> None:
         )
         selected_model = models[model_idx]
         st.caption(
-            f"Schema `v{selected_model.schema_version}` · `{selected_model.n_features}` features · "
-            f"target `{selected_model.target_sampling_rate_hz} Hz` · SHA `{selected_model.model_sha256_prefix}…`"
+            f"Pinned `{selected_model.manifest_id or selected_model.model_name}` · schema `v{selected_model.schema_version}` · "
+            f"`{selected_model.n_features}` features · SHA `{selected_model.model_sha256_prefix}…`"
         )
         if selected_model.envelope_band_hz is not None:
             st.caption(
@@ -417,15 +487,11 @@ def main() -> None:
         source_options: list[str] = []
         if examples:
             source_options.append("Local CWRU Example")
-        source_options.extend(["Synthetic Demo", "Upload Recording"])
-        if not examples:
-            st.caption(
-                "Raw CWRU `.mat` files are not redistributed in this repository. Use a clearly labeled "
-                "**Synthetic Demo** signal or upload your own file (run `bearing-fd download` locally for real CWRU)."
-            )
+        source_options.extend(["Real CWRU (Official Fetch)", "Synthetic Demo", "Upload Recording"])
         source_mode = st.radio("Input Source", options=source_options, key="input_source_mode")
 
         selected_example = None
+        selected_official = None
         selected_synth = None
         uploaded_file = None
         upload_token = "none"
@@ -436,7 +502,7 @@ def main() -> None:
 
         if source_mode == "Local CWRU Example":
             ex_idx = st.selectbox(
-                "Example Recording",
+                "Local CWRU Recording",
                 options=list(range(len(examples))),
                 format_func=lambda i: examples[i].label,
                 key="selected_example_idx",
@@ -447,9 +513,25 @@ def main() -> None:
             default_sensor = selected_example.sensor_channel
             default_rpm = float(selected_example.approx_rpm) if selected_example.approx_rpm else 0.0
             default_geom_name = selected_example.bearing_model or "SKF_6205_2RS_DE"
+        elif source_mode == "Real CWRU (Official Fetch)":
+            off_idx = st.selectbox(
+                "Official CWRU Recording",
+                options=list(range(len(official_examples))),
+                format_func=lambda i: official_examples[i].label,
+                key="selected_official_idx",
+            )
+            selected_official = official_examples[off_idx]
+            st.caption(
+                f"{selected_official.true_condition_note} Fetched directly from `engineering.case.edu` on click "
+                "(not redistributed in Git) and verified by pinned SHA-256."
+            )
+            default_fs = selected_official.sampling_rate_hz
+            default_sensor = selected_official.sensor_channel
+            default_rpm = 0.0
+            default_geom_name = selected_official.bearing_model or "SKF_6205_2RS_DE"
         elif source_mode == "Synthetic Demo":
             s_idx = st.selectbox(
-                "Synthetic Signal (NOT real CWRU)",
+                "Synthetic Pattern (NOT real CWRU)",
                 options=list(range(len(synth_demos))),
                 format_func=lambda i: synth_demos[i].label,
                 key="selected_synth_idx",
@@ -472,12 +554,13 @@ def main() -> None:
                 upload_token = f"{uploaded_file.name}:{len(raw_preview)}:{hashlib.sha256(raw_preview).hexdigest()[:12]}"
             st.caption(
                 "Model/pickle uploads (.joblib, .pkl, .pickle) are rejected. "
-                "Uploaded files are processed in memory/temp dir and never retained or used for training."
+                "Uploads run in an isolated temp dir and are never retained or used for training."
             )
 
-        # Sync defaults cleanly ONLY when source/example changes so manual edits stick.
         if source_mode == "Local CWRU Example" and selected_example is not None:
             src_token = f"example:{selected_example.filepath.name}"
+        elif source_mode == "Real CWRU (Official Fetch)" and selected_official is not None:
+            src_token = f"official:{selected_official.filename}"
         elif source_mode == "Synthetic Demo" and selected_synth is not None:
             src_token = f"synth:{selected_synth.demo_id}"
         else:
@@ -491,22 +574,27 @@ def main() -> None:
             if default_geom_name:
                 st.session_state["bearing_geometry_choice"] = default_geom_name
 
+        # Initialize once so Session State owns widget defaults without Streamlit warning.
+        if "sampling_rate_hz" not in st.session_state:
+            st.session_state["sampling_rate_hz"] = int(default_fs)
+        if "sensor_channel" not in st.session_state:
+            st.session_state["sensor_channel"] = default_sensor
+
+        lock_signal_meta = source_mode in {"Synthetic Demo", "Real CWRU (Official Fetch)"}
         sampling_rate = int(
             st.number_input(
                 "Sampling Frequency (Hz)",
                 min_value=1,
                 max_value=MAX_SAMPLING_RATE_HZ,
-                value=int(default_fs),
                 step=1000,
-                disabled=(source_mode == "Synthetic Demo"),
+                disabled=lock_signal_meta,
                 key="sampling_rate_hz",
             )
         )
         sensor_channel = st.selectbox(
             "Sensor Channel (for .mat)",
             options=["DE", "FE", "BA"],
-            index=["DE", "FE", "BA"].index(default_sensor),
-            disabled=(source_mode == "Synthetic Demo"),
+            disabled=lock_signal_meta,
             key="sensor_channel",
         )
         csv_column = ""
@@ -527,12 +615,13 @@ def main() -> None:
             st.header("3. Required Physics Inputs")
 
         if selected_model.requires_rpm:
+            if "rpm_input" not in st.session_state:
+                st.session_state["rpm_input"] = float(default_rpm)
             rpm_raw = float(
                 st.number_input(
                     "Shaft Speed (RPM) — 0 uses embedded .mat RPM if present",
                     min_value=0.0,
                     max_value=MAX_RPM,
-                    value=float(default_rpm),
                     step=10.0,
                     key="rpm_input",
                 )
@@ -542,11 +631,13 @@ def main() -> None:
         if selected_model.requires_bearing_geometry:
             presets = list_verified_geometries()
             geom_choices = [*sorted(presets.keys()), "Custom verified geometry"]
-            g_default_idx = geom_choices.index(default_geom_name) if default_geom_name in geom_choices else 0
+            if "bearing_geometry_choice" not in st.session_state:
+                st.session_state["bearing_geometry_choice"] = (
+                    default_geom_name if default_geom_name in geom_choices else geom_choices[0]
+                )
             geom_choice = st.selectbox(
                 "Bearing Geometry",
                 options=geom_choices,
-                index=g_default_idx,
                 key="bearing_geometry_choice",
             )
             if geom_choice == "Custom verified geometry":
@@ -577,9 +668,13 @@ def main() -> None:
                 geom_obj = presets[geom_choice]
                 geom_sig = ("preset", geom_choice)
 
-        run_clicked = st.button("Run Analysis", type="primary", width="stretch")
+        run_label = (
+            "Download from CWRU & Analyze"
+            if source_mode == "Real CWRU (Official Fetch)"
+            else "Run Analysis"
+        )
+        run_clicked = st.button(run_label, type="primary", width="stretch")
 
-    # Clear stale results whenever any model/input/parameter selection changes.
     current_selection_key = (
         selected_model.model_sha256_prefix,
         source_mode,
@@ -610,7 +705,12 @@ def main() -> None:
         try:
             if geom_error is not None:
                 raise DemoValidationError(geom_error)
-            with st.spinner("Verifying pinned model checksum and running pipeline…"):
+            spinner_msg = (
+                "Fetching official CWRU recording (SHA-256 verified) and running pipeline…"
+                if source_mode == "Real CWRU (Official Fetch)"
+                else "Verifying pinned model checksum and running pipeline…"
+            )
+            with st.spinner(spinner_msg):
                 if source_mode == "Local CWRU Example" and selected_example is not None:
                     result = run_demo_analysis(
                         selected_example.filepath,
@@ -621,6 +721,18 @@ def main() -> None:
                         geometry=geom_obj,
                         display_name=selected_example.filepath.name,
                         input_source="bundled_example",
+                    )
+                elif source_mode == "Real CWRU (Official Fetch)" and selected_official is not None:
+                    spec, fetched_path, _was_cached = fetch_official_cwru_example(selected_official.filename)
+                    result = run_demo_analysis(
+                        fetched_path,
+                        selected_model,
+                        sampling_rate_hz=spec.sampling_rate_hz,
+                        sensor_channel=spec.sensor_channel,
+                        rpm=rpm_val,
+                        geometry=geom_obj,
+                        display_name=spec.filename,
+                        input_source="official_cwru_fetch",
                     )
                 elif source_mode == "Synthetic Demo" and selected_synth is not None:
                     result = run_synthetic_demo_analysis(
@@ -659,9 +771,9 @@ def main() -> None:
         elif "last_result" in st.session_state:
             _render_prediction_tab(st.session_state["last_result"])
         elif stale_cleared:
-            st.info("Inputs or model changed — click **Run Analysis** to compute updated results.")
+            st.info("Inputs or model changed — click **Run Analysis** (or **Download from CWRU & Analyze**) to update.")
         else:
-            st.info("Select a pinned repository model and a recording in the sidebar, then click **Run Analysis**.")
+            st.info("Select a pinned model and a recording in the sidebar (use **Real CWRU (Official Fetch)** for authentic data, or **Synthetic Demo** for offline illustration), then click the button to run.")
 
     with tab_sig:
         if "last_result" in st.session_state:

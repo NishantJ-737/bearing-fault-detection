@@ -3,6 +3,21 @@
 All notable changes to `bearing-fault-detection` are documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/).
 
+## [0.2.2] - 2026-12-27
+
+Scientific review follow-up investigating the 20 synthetic-demo predictions (`8/20` matches, `0/20` parity mismatches vs CLI), fixing intermittent Streamlit PNG rerun races, adding on-demand official CWRU fetching (zero Git redistribution), readable sidebar labels, dynamic disagreement explanations, and responsive mobile CSS.
+
+### Added
+- **On-demand Official CWRU recording fetcher (`demo_service.py`, `app.py`):** New `Real CWRU (Official Fetch)` input mode fetches any of the 8 allowlisted official `https://engineering.case.edu/sites/default/files/*.mat` files directly into an isolated temp cache (`bearing_fd_cwru_cache`) only on explicit user click, enforcing `12 MB` max size and pinned SHA-256 verification against committed manifests (no CWRU redistribution in Git).
+- **Dynamic synthetic-disagreement explainer (`demo_service.py`, `app.py`):** Compares `intended_class` vs model prediction transparently without hardcoding or tuning synthetic waveforms. Inspects the fitted `StandardScaler` inside calibrated pipelines to report exact `max |z|` shifts (explaining RBF kernel collapse `exp(-γ‖x − x_sv‖²) → 0` → bias intercept `Ball ~97.5%` on Phase 6E SVM) and real CWRU class median comparisons (`rms`, `kurtosis`, `fft_spectral_entropy`, `fft_dominant_freq_hz`). Also included in JSON/Markdown reports.
+- **Regression tests (`tests/test_deployment_hardening.py`):** Verified `demo_service` vs CLI parity, RBF collapse explanation, short readable labels, zero `st.pyplot` calls, and official fetcher allowlist + SHA-256 tamper rejection.
+
+### Changed & Fixed
+- **Eliminated intermittent PNG 404 races (`app.py`):** Rendered OO Matplotlib figures to immutable PNG bytes (`io.BytesIO`, `dpi=130`, explicit `fig.clear()`) passed to `st.image(..., width="stretch")` instead of `st.pyplot(fig)`, and cached static benchmark PNG bytes via `@st.cache_data`.
+- **Readable dropdown labels (`demo_service.py`):** Replaced long truncated sidebar strings with crisp labels (`Baseline RF — Time+FFT (22 feat)`, `Phase 6E RF — Scale-Inv (53 feat, Rec.)`, etc.) while keeping full IDs and SHA-256 digests in the caption and Run Provenance JSON.
+- **Mobile/narrow layout & widget hygiene (`app.py`):** Added `@media (max-width: 768px)` CSS rules, clearly separated Synthetic Demo pipeline illustration from Tab 3 real CWRU benchmarks, and initialized `sampling_rate_hz`/`sensor_channel`/`rpm_input`/`bearing_geometry_choice` in Session State before rendering widgets to eliminate the Streamlit default-value warning.
+- **Version bump:** `pyproject.toml` and `src/bearing_fault_detection/__init__.py` updated to `0.2.2`. Preserves `v0.1.0`, `v0.2.0`, and `v0.2.1` tags untouched.
+
 ## [0.2.1] - 2026-12-27
 
 Patch release addressing minor UI warnings and updating authoritative dependency-advisory verification prior to public GitHub publication. Preserves `v0.1.0` and `v0.2.0` tags untouched.

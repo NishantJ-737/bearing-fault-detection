@@ -172,3 +172,26 @@ Exported commit `3f93cb1` via `git archive --format=zip` into an isolated scratc
 
 ### Verdict (After Remote CI Verification)
 **`READY FOR PUBLIC DEPLOYMENT`** — Ubuntu `3.12` and Windows `3.12` CI checks pass, pinned artifact integrity and upload hardening pass, and the sole `dependency-audit` finding (`pillow 13.0.0`, `CVE-2026-137940`) is upstream-unpatched and unreachable through this application's upload path.
+
+---
+
+## 11. Independent Reviewer Investigation & `v0.2.2` Improvements (`2026-12-27`)
+
+### 11.1 Scientific Root Cause of `8/20` Synthetic Demo Matches
+- **Implementation / parity defect check:** Exported all 4 synthetic waveforms to `.npy` and ran CLI `predict_recording()` alongside `demo_service.run_synthetic_demo_analysis()` across all 5 pinned models (**20 combinations**): **`0` parity mismatches** (every label and probability matched identically).
+- **Exact matches reproduced:** **`8/20`** (`v1_baseline_rf`: `Normal`; `v1_baseline_svm`: `OuterRace`; `phase6_d_rf`: `Normal`, `InnerRace`; `phase6_e_rf`: `OuterRace`, `InnerRace`, `Ball`; `phase6_e_svm`: `Ball`).
+- **Why `Phase 6E SVM` predicted `Ball` at `0.9753–0.9755` on all 4 signals (RBF intercept collapse):**
+  Under `E SVM`'s fitted `StandardScaler`, the synthetic signals produced massive out-of-distribution `|z|` shifts:
+  - `healthy_1750rpm`: `phys_raw_bpfo_h1_ratio` **`z = +97.45`** (`0.0032` vs train mean `0.0000`), `fft_spectral_entropy` `z = +4.19`.
+  - `outer_race_bpfo`: `phys_raw_bpfo_h1_ratio` **`z = +47.86`**, `phys_env_bpfo_h1_snr` `z = +10.76`.
+  - `inner_race_bpfi`: `phys_env_bpfi_h1_snr` **`z = +17.59`**, `phys_env_two_bsf_h1_snr` `z = +13.12`.
+  - `ball_2xbsf`: `phys_raw_bpfo_h1_ratio` **`z = +27.44`**, `phys_env_two_bsf_h123_ratio` `z = +16.19`.
+  Because `exp(-γ‖x − x_sv‖²) → 0` for every support vector, the RBF decision function collapses to its constant bias intercepts — producing the **same** Platt-scaled vector (`Ball: 0.9755, InnerRace: 0.0000, Normal: 0.0234, OuterRace: 0.0011`) regardless of input.
+- **Why `Phase 6E RF` identified all 3 fault types (`OR: 0.771`, `IR: 0.699`, `Ball: 0.562`) yet missed `healthy_1750rpm` (`Ball: 0.617`):**
+  Tree axis-aligned thresholds saturate gracefully rather than collapsing when `z` is large, preserving the simulated envelope peaks (`BPFO`, `BPFI`, `2×BSF`). On `healthy_1750rpm`, white Gaussian noise yields `fft_spectral_entropy = 0.882` (vs real CWRU `Normal` median `0.654`) and broadband energy at raw `BPFO = 104.6 Hz` (`z = +97.45`), shifting it out of the real `Normal` leaf.
+- **Integrity choice:** Synthetic waveforms were **NOT** altered or tuned to game classifiers, and no scientific benchmark result was modified.
+
+### 11.2 Engineering & UX Improvements (`v0.2.2`)
+1. **Intermittent PNG 404 fix:** Replaced `st.pyplot(fig)` and string-path `st.image(str(path))` with immutable PNG `bytes` rendered via `io.BytesIO` (`dpi=130`, explicit `fig.clear()`) and `@st.cache_data`-cached static PNG bytes.
+2. **Real CWRU Official Fetch:** Added allowlisted `Real CWRU (Official Fetch)` input mode (`8` recordings from `https://engineering.case.edu/sites/default/files/*.mat`, explicit click only, `12 MB` cap, pinned SHA-256 verified into temp cache outside Git — zero unauthorized redistribution). Live `HEAD 108.mat` returned `HTTP 200` (`2,950,416` bytes).
+3. **Readable labels & dynamic disagreement explainer:** Short non-truncating sidebar labels (`len ≤ 48`), `Intended Synthetic Pattern` vs `Predicted Condition` card, dynamic `max |z|` + CWRU-median disagreement expander (also exported in JSON/Markdown reports), clear Synthetic vs Real Benchmark separation, responsive `@media (max-width: 768px)` mobile CSS, and clean Session State widget initialization.

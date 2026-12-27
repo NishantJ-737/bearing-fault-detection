@@ -246,12 +246,77 @@ def test_v021_confidence_rounding_and_no_deprecated_use_container_width() -> Non
     """0.699 confidence must never print as '0.70 < 0.70'; app.py uses width='stretch'."""
     app_src = (REPO_ROOT / "app.py").read_text(encoding="utf-8")
     assert "use_container_width" not in app_src
+    assert "st.pyplot(" not in app_src  # deterministic PNG bytes via st.image prevent media 404 races
 
     options, errors = load_deployment_models(REPO_ROOT)
     assert errors == []
+    assert all(len(o.label) <= 48 for o in options)
     e_rf = next(o for o in options if o.manifest_id == "phase6_e_rf")
     res = run_synthetic_demo_analysis("synthetic_inner_race_bpfi", e_rf)
     low_conf = [w for w in res.warnings if "Low mean window confidence" in w]
     assert low_conf, "Expected low-confidence warning for synthetic_inner_race_bpfi (~0.699)"
     assert "(0.70 < 0.70)" not in low_conf[0]
     assert "(0.69" in low_conf[0]
+
+
+def test_v022_synthetic_parity_disagreement_explainer_and_rbf_collapse(tmp_path: Path) -> None:
+    """Verify exact demo vs CLI parity and dynamic RBF distribution-shift explanation."""
+    from bearing_fault_detection.predict import predict_recording
+    from bearing_fault_detection.synthetic_demo import generate_synthetic_demo_signal
+
+    options, errors = load_deployment_models(REPO_ROOT)
+    assert errors == []
+    e_svm = next(o for o in options if o.manifest_id == "phase6_e_svm")
+    e_rf = next(o for o in options if o.manifest_id == "phase6_e_rf")
+
+    spec, sig = generate_synthetic_demo_signal("synthetic_healthy_1750rpm")
+    npy_p = tmp_path / "healthy.npy"
+    np.save(str(npy_p), sig)
+
+    r_demo = run_synthetic_demo_analysis("synthetic_healthy_1750rpm", e_svm)
+    r_cli = predict_recording(npy_p, e_svm.model_path, sampling_rate_hz=spec.sampling_rate_hz, rpm=spec.rpm, bearing_model="SKF_6205_2RS_DE")
+    assert r_demo.predicted_label == r_cli.predicted_label == "Ball"
+    assert r_demo.mean_probabilities == r_cli.mean_probabilities
+    assert r_demo.intended_label == "Normal"
+    assert r_demo.max_scaler_abs_z is not None and r_demo.max_scaler_abs_z > 10.0
+    assert r_demo.disagreement_explanation is not None and "RBF kernel collapse" in r_demo.disagreement_explanation
+    assert len(r_demo.disagreement_details) >= 3
+
+    # RF disagreement on healthy demo also produces transparent CWRU median comparison
+    rf_demo = run_synthetic_demo_analysis("synthetic_healthy_1750rpm", e_rf)
+    assert rf_demo.intended_label == "Normal" and rf_demo.predicted_label == "Ball"
+    assert rf_demo.disagreement_explanation is not None
+    assert any("fft_spectral_entropy" in d for d in rf_demo.disagreement_details)
+    rep_j = json.loads(build_prediction_report_json(r_demo))
+    assert rep_j["prediction"]["intended_synthetic_label"] == "Normal"
+    assert "RBF kernel collapse" in rep_j["prediction"]["disagreement_explanation"]
+    assert "Why the Model Disagreed" in build_prediction_report_markdown(r_demo)
+
+
+def test_v022_official_cwru_fetch_allowlist_and_sha_guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Official CWRU fetcher rejects unknown files, tampered payloads, and caches valid files."""
+    from bearing_fault_detection import demo_service
+
+    with pytest.raises(DemoValidationError, match="allowlisted"):
+        demo_service.fetch_official_cwru_example("evil.mat", cache_dir=tmp_path)
+
+    class _FakeResp:
+        def __init__(self, payload: bytes) -> None:
+            self._payload = payload
+
+        def __enter__(self) -> _FakeResp:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def iter_content(self, chunk_size: int = 65536):
+            yield self._payload
+
+    monkeypatch.setattr(demo_service.requests, "get", lambda *a, **kw: _FakeResp(b"corrupted bytes"))
+    with pytest.raises(DemoValidationError, match="Integrity check failed"):
+        demo_service.fetch_official_cwru_example("108.mat", cache_dir=tmp_path)
+    assert not (tmp_path / "108.mat").exists()

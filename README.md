@@ -2,7 +2,7 @@
 
 A reproducible, leakage-audited classical machine learning benchmark for diagnosing rolling-element bearing faults from real **Case Western Reserve University (CWRU)** accelerometer recordings.
 
-**Release version:** `0.2.1` | **Code license:** MIT (raw CWRU data excluded; see [Licensing](#licensing--dataset-notice)) | **Cloud guide:** [docs/deployment.md](docs/deployment.md)
+**Release version:** `0.2.2` | **Code license:** MIT (raw CWRU data excluded; see [Licensing](#licensing--dataset-notice)) | **Cloud guide:** [docs/deployment.md](docs/deployment.md)
 
 ---
 
@@ -157,7 +157,7 @@ pip install -r requirements.txt    # Cloud-equivalent install (Python 3.12 recom
 pip install -e ".[dev,demo]"
 streamlit run app.py
 ```
-The app reuses the verified preprocessing, feature extraction, and prediction modules directly, restricting deserialization strictly to the **5 maintainer-pinned bundles** in `deploy/models/` verified against SHA-256 digests and sizes in `deploy/model_manifest.json` (`1.19 MB` total). When raw CWRU `.mat` files are absent (fresh cloud clone), it runs on **clearly labeled mathematical synthetic demonstration signals** (`NOT real CWRU`) plus user uploads (`.mat`/`.csv`/`.npy`, max `25 MB`, `128 MB` MAT decompression guard, `1,000,000`-sample cap; model/pickle uploads prohibited; no auto-training or upload retention). See [docs/deployment.md](docs/deployment.md) for exact **Streamlit Community Cloud** setup steps (`NishantJ-737/bearing-fault-detection`, Python `3.12`). *It is an experimental bearing fault classification demonstration, NOT an industrial safety monitoring system.*
+The app reuses the verified preprocessing, feature extraction, and prediction modules directly, restricting deserialization strictly to the **5 maintainer-pinned bundles** in `deploy/models/` verified against SHA-256 digests and sizes in `deploy/model_manifest.json` (`1.19 MB` total). When raw CWRU `.mat` files are absent (fresh cloud clone), users can click **`Real CWRU (Official Fetch)`** to download any of the 8 allowlisted official `engineering.case.edu` `.mat` files on demand (SHA-256 verified into a temp cache, **never redistributed in Git**), inspect **clearly labeled mathematical synthetic demos** (with transparent distribution-shift disagreement explanations when models differ from the simulated pattern), or upload `.mat`/`.csv`/`.npy` files (max `25 MB`, `128 MB` MAT decompression guard, `1,000,000`-sample cap; model/pickle uploads prohibited; no auto-training or upload retention). See [docs/deployment.md](docs/deployment.md) for exact **Streamlit Community Cloud** setup steps (`NishantJ-737/bearing-fault-detection`, Python `3.12`). *It is an experimental bearing fault classification demonstration, NOT an industrial safety monitoring system.*
 
 ### Example Predictions (Verified CLI Outputs)
 ```powershell

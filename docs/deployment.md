@@ -1,6 +1,6 @@
 # Streamlit Community Cloud Deployment Guide
 
-Deployment target: **`https://github.com/NishantJ-737/bearing-fault-detection`** (branch `main`, entry point **`app.py`**, release **`v0.2.1`**).
+Deployment target: **`https://github.com/NishantJ-737/bearing-fault-detection`** (branch `main`, entry point **`app.py`**, release **`v0.2.2`**).
 
 > **Experimental Prototype Notice:** This dashboard is a laboratory research demonstration trained on single-rig CWRU data. It is **NOT an industrial safety or condition-monitoring system**.
 
@@ -43,7 +43,7 @@ Create an empty public (or private) repository named **`bearing-fault-detection`
 ```powershell
 git remote add origin https://github.com/NishantJ-737/bearing-fault-detection.git
 git push -u origin main
-git push origin v0.1.0 v0.2.0 v0.2.1
+git push origin v0.1.0 v0.2.0 v0.2.1 v0.2.2
 ```
 
 ### Step 2 — Deploy on Streamlit Community Cloud

@@ -226,7 +226,7 @@ def test_streamlit_apptest_renders_and_exercises_workflows() -> None:
 
     # Switch to a Phase 6 physics model requiring RPM + geometry -> inputs MUST appear!
     model_sb = [s for s in at.selectbox if s.label == "Select Model Bundle"][0]
-    e_idx = next(i for i, opt in enumerate(model_sb.options) if "E_scale_invariant_robust" in str(opt))
+    e_idx = next(i for i, opt in enumerate(model_sb.options) if "Phase 6E RF" in str(opt))
     model_sb.select_index(e_idx).run()
     assert not at.exception
     assert any("RPM" in n.label for n in at.number_input)
